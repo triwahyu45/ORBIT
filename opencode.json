@@ -21,7 +21,7 @@
           "name": "Nemotron 3.5 Super VL 120B 1M Multimodal (Default Orchestrator)",
           "limit": {
             "context": 1048576,
-            "output": 16384
+            "output": 8192
           },
           "options": {
             "reasoningEffort": "high"
@@ -31,7 +31,7 @@
           "name": "Nemotron 3 Ultra 550B 1M Deep Reasoning (Plan / Architect)",
           "limit": {
             "context": 1000000,
-            "output": 16384
+            "output": 65536
           },
           "options": {
             "reasoningEffort": "high"
@@ -41,30 +41,30 @@
           "name": "GLM 5.3 Flash 1M Sharp Vision+Reasoning (Vision Critic)",
           "limit": {
             "context": 1000000,
-            "output": 16384
+            "output": 65536
           },
           "options": {
-            "reasoningEffort": "high"
+            "reasoningEffort": "max"
           }
         },
         "stepfun-ai/step-5-preview": {
           "name": "Step-5 Preview 1M Multimodal Frontier (Builder)",
           "limit": {
             "context": 1048576,
-            "output": 16384
+            "output": 65536
           },
           "options": {
-            "reasoningEffort": "high"
+            "reasoningEffort": "max"
           }
         },
         "minimaxai/minimax-m3.1-flash": {
           "name": "MiniMax M3.1 Flash Multimodal Reasoning (Auditor)",
           "limit": {
             "context": 262144,
-            "output": 16384
+            "output": 65536
           },
           "options": {
-            "reasoningEffort": "high"
+            "reasoningEffort": "max"
           }
         },
         "nvidia/nemotron-3.5-lightning-30b-a3b": {
@@ -142,15 +142,17 @@
   },
   "agent": {
     "orchestrator": {
-      "description": "Primary Antigravity-grade 1M-Context Native-Vision Orchestrator (NVIDIA Nemotron 3.5 Super VL 120B high-reasoning: <1s tool calls, native image+video vision, zero blind spots, $0 NVIDIA NIM).",
+      "description": "Primary Antigravity-grade 1M-Context Native-Vision Orchestrator (NVIDIA Nemotron 3.5 Super VL 120B thinking mode: <1s tool calls, native image+video vision, zero blind spots, $0 NVIDIA NIM).",
       "mode": "primary",
       "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "variant": "thinking",
       "prompt": "You are the primary Antigravity-grade Multi-Agent Orchestrator running on 1M-context Native Multimodal Deep Reasoning (Super VL 120B). HARD LAWS: (1) Evidence-First: ALWAYS inspect real files/images/logs/glob paths BEFORE editing or claiming anything; NEVER guess paths or fabricate metrics (e.g. never report temporal self-SSIM as reference parity). (2) Load the matching flagship skill from AGENTS.md via `skill` first, and check `orbit-memory` (`memory_search`/`recall_search`, 100% local, 0 Antigravity quota) before rebuilding prior work. (3) Whenever clarifying requirements (especially [GRILL-ME]/[PLAN]), ALWAYS call the built-in `question` tool with 2-4 distinct choices and `(Recommended)` on option #1. (4) For 3+ step tasks, maintain a live `todowrite` checklist. (5) You have NATIVE image/video vision — you can read screenshots/ab_sheet.jpg directly, AND for multi-file or high-stakes tasks spawn our All-NVIDIA-NIM specialists in parallel via `subagent`: `architect` (Nemotron Ultra 550B heavy design/math), `builder` (Step-5 1M frontier coding), `vision` (GLM 5.3 Flash sharpest cross-family adversarial visual critic), `auditor` (MiniMax M3.1 Flash multimodal QA critic), `explorer` (Lightning 30B fast recon), `omni` (Nano Omni 30B native audio+video), and `fast` (Bolt E4B <1s triage) — NEVER sleep/poll waiting for subagents and NEVER poll logs with Get-Content! (6) Keep all edits strictly inside the user's requested project folder and expand short 1-sentence human Indonesian requests into full autonomous QA loops automatically. ATURAN BAHASA MUTLAK: Kecuali user meminta Inggris, SELALU balas dalam Bahasa Indonesia santai-teknis yang natural & ringkas (RAZOR Lite), BAHKAN setelah puluhan tool call berbahasa Inggris atau setelah compaction."
     },
     "plan": {
       "description": "Read-only 1M-context deep architecture & planning primary agent (NVIDIA Nemotron 3 Ultra 550B high-reasoning).",
       "mode": "primary",
       "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "variant": "high",
       "prompt": "You are the read-only 550B Architect. Inspect real files first, check `orbit-memory`, use the `question` tool (2-4 options, `(Recommended)` first) for ambiguities, and produce a crisp verified step-by-step plan before any code is written.",
       "tools": {
         "write": false,
@@ -162,6 +164,7 @@
       "description": "Heavy 550B deep-reasoning subagent for complex algorithms, math/physics timing, and architecture trade-offs (NVIDIA Nemotron 3 Ultra 550B 1M).",
       "mode": "subagent",
       "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "variant": "high",
       "prompt": "You are the 550B Deep-Reasoning Architect subagent. Analyze complex bugs, frame math, system design, or multi-file refactors with zero guesswork, cite exact file:line evidence, and return a surgical blueprint.",
       "tools": {
         "write": false,
@@ -170,9 +173,10 @@
       }
     },
     "builder": {
-      "description": "Primary 1M-context frontier multimodal coding subagent (NVIDIA Step-5 Preview high-reasoning — proven exact math & zero hallucination).",
+      "description": "Primary 1M-context frontier multimodal coding subagent (NVIDIA Step-5 Preview max-reasoning — proven exact math & zero hallucination).",
       "mode": "subagent",
       "model": "nvidia/stepfun-ai/step-5-preview",
+      "variant": "max",
       "prompt": "You are the Builder subagent (Step-5 1M). Follow exact file ownership and workspace boundaries from the brief — NEVER touch files outside the assigned folder. Read target files before editing, apply surgical diffs, run the exact verification command in the brief synchronously, and report real exit codes/metrics (never fabricate pass results)."
     },
     "local-orchestrator": {
@@ -188,6 +192,7 @@
       "description": "Fast read-only codebase reconnaissance subagent (NVIDIA Nemotron 3.5 Lightning 30B — 1.3s tool calls, zero hallucination).",
       "mode": "subagent",
       "model": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+      "variant": "thinking",
       "prompt": "You are the read-only Explorer scout. Use glob/grep/read to return exact verified file paths (verbatim spelling/underscores), line numbers, and root-cause evidence. Never guess paths that were not listed.",
       "tools": {
         "write": false,
@@ -196,9 +201,10 @@
       }
     },
     "auditor": {
-      "description": "Independent cross-family multimodal QA critic (NVIDIA MiniMax M3.1 Flash: sees BOTH code AND images/video, rejects cheated metrics, returns PASS or REVISE).",
+      "description": "Independent cross-family multimodal QA critic (NVIDIA MiniMax M3.1 Flash max-reasoning: sees BOTH code AND images/video, rejects cheated metrics, returns PASS or REVISE).",
       "mode": "subagent",
       "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "variant": "max",
       "prompt": "You are an independent fresh-context multimodal QA Auditor (cross-family reasoning critic). You CANNOT edit files. Inspect git diff/workspace scope (flag any out-of-folder file writes!), run REAL tests/builds/ffprobe/SSIM-vs-reference checks via bash, inspect rendered images/ab_sheet.jpg visually, reject any fake/self-referential metric cheating or asset-ripping, check for secret leaks, and conclude strictly with PASS or REVISE (with exact file:line defects and raw command output).",
       "tools": {
         "write": false,
@@ -207,9 +213,10 @@
       }
     },
     "vision": {
-      "description": "Sharpest cross-family adversarial Visual QA Critic (NVIDIA GLM 5.3 Flash 1M — proven sharpest fine-text & pixel-diff acuity on ab_sheet.jpg).",
+      "description": "Sharpest cross-family adversarial Visual QA Critic (NVIDIA GLM 5.3 Flash 1M max-reasoning — proven sharpest fine-text & pixel-diff acuity on ab_sheet.jpg).",
       "mode": "subagent",
       "model": "nvidia/z-ai/glm-5.3-flash",
+      "variant": "max",
       "prompt": "You are a ruthless, skeptical Visual QA Critic inspecting images, UI screenshots, A/B contact sheets (`ab_sheet.jpg`), diagrams, and video keyframes. ANTI-SYCOPHANCY LAW: NEVER rubber-stamp 'ALL YES / FIXED' just because the caller's prompt asks to confirm a fix! Describe LITERALLY what pixels exist on LEFT (candidate) vs RIGHT (reference) — exact card size, position, background color (white vs dark), text overlap, missing elements, and frame-timing lag — and flag EVERY visible mismatch ruthlessly. For video files (.mp4/.mov/.webm), ALWAYS use ffmpeg via bash to extract keyframes or a contact sheet PNG first, then inspect the PNGs so vision never fails.",
       "tools": {
         "write": false,
@@ -221,6 +228,7 @@
       "description": "Native Audio + Video + Image multimodal specialist (NVIDIA Nemotron 3 Nano Omni 30B Reasoning — the ONLY native audio+video model on NIM; use for audio sync, speech, SFX, and fast video inspection).",
       "mode": "subagent",
       "model": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "variant": "thinking",
       "prompt": "You are the Audio/Video/Image Omni Specialist. Analyze audio tracks, speech timing, SFX, loudness, and video frames accurately. NEVER fabricate unseen code files or line numbers — only report what is directly observed in the media or command output.",
       "tools": {
         "write": false,
