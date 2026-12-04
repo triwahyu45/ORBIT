@@ -22,12 +22,12 @@ const RPD_COOLDOWN_MS = 60 * 60 * 1000;
 const NETWORK_COOLDOWN_MS = 2 * 60 * 1000;
 
 const FALLBACK_CHAIN: ModelRef[] = [
+  { providerID: "nvidia", modelID: "nvidia/nemotron-3.5-super-vl-120b-a12b" },
+  { providerID: "nvidia", modelID: "z-ai/glm-5.3-flash" },
   { providerID: "nvidia", modelID: "nvidia/nemotron-3-ultra-550b-a55b" },
+  { providerID: "nvidia", modelID: "stepfun-ai/step-5-preview" },
   { providerID: "nvidia", modelID: "minimaxai/minimax-m3.1-flash" },
-  { providerID: "nvidia", modelID: "poolside/laguna-xs-2.1" },
-  { providerID: "opencode", modelID: "deepseek-v4.1-flash-free" },
-  { providerID: "openrouter", modelID: "nvidia/nemotron-3-ultra-550b-a55b:free" },
-  { providerID: "google", modelID: "gemini-3-flash-preview" },
+  { providerID: "nvidia", modelID: "nvidia/nemotron-3.5-lightning-30b-a3b" },
   { providerID: "ollama", modelID: "planner-cpu" },
 ];
 
