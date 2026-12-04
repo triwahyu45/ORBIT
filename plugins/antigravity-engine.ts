@@ -77,10 +77,12 @@ const SENSITIVE_BASH_READ_RE = /\b(?:service\.json)\b/i;
 
 const RPM_LIMIT_RE = /\b429\b|rate.?limit|too many requests|requests per minute|rpm|tpm/i;
 const RPD_QUOTA_RE = /free usage limit|quota|daily limit|\b402\b|usage limit reached|resource_exhausted|insufficient/i;
+const SAFETY_REJECT_RE = /\b422\b|content safety|safety screening|rejected by.*safety/i;
 const NETWORK_DROP_RE = /fetch failed|enotfound|etimedout|econnreset|econnrefused|eai_again|socket|network|offline|\b502\b|\b503\b|\b504\b|timed?\s*out|failedtoopensocket/i;
 
 const RPM_COOLDOWN_MS = 70 * 1000;
 const RPD_COOLDOWN_MS = 60 * 60 * 1000;
+const SAFETY_COOLDOWN_MS = 3 * 60 * 1000;
 const NETWORK_COOLDOWN_MS = 2 * 60 * 1000;
 const CLOUD_PROVIDERS = ["inferway", "nvidia", "opencode", "openrouter", "google", "github-copilot", "openai", "anthropic", "groq", "mistral", "huggingface"];
 
@@ -212,7 +214,7 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
     }
   }
 
-  async function triggerFailover(sessionID: string, reasonText: string, kind: "rpm" | "rpd" | "network") {
+  async function triggerFailover(sessionID: string, reasonText: string, kind: "rpm" | "rpd" | "safety" | "network") {
     const state = sessions.get(sessionID) ?? { failoverCount: 0, isFailingOver: false };
     if (state.isFailingOver || state.failoverCount >= 12) return;
     if (state.model?.providerID === "ollama" && state.model.modelID === "executor-gpu") return;
@@ -227,7 +229,7 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
         cooldowns.set(pid, Math.max(cooldowns.get(pid) ?? 0, now + NETWORK_COOLDOWN_MS));
       }
     } else if (state.model && state.model.providerID !== "ollama") {
-      const dur = kind === "rpd" ? RPD_COOLDOWN_MS : RPM_COOLDOWN_MS;
+      const dur = kind === "rpd" ? RPD_COOLDOWN_MS : kind === "safety" ? SAFETY_COOLDOWN_MS : RPM_COOLDOWN_MS;
       cooldowns.set(modelKey(state.model), now + dur);
     }
 
@@ -247,7 +249,9 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
         ? "Koneksi Cloud terputus/offline (skip ke lokal, cooldown 2m)"
         : kind === "rpd"
           ? "Kuota harian tercapai (cooldown 60m)"
-          : "Rate limit RPM/TPM (cooldown 70s)";
+          : kind === "safety"
+            ? "False-positive filter 422 (cooldown model 3m)"
+            : "Rate limit RPM/TPM (cooldown 70s)";
 
     try {
       await client.session?.abort?.({ path: { id: sessionID } });
@@ -298,8 +302,9 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
     }
   }
 
-  function classifyError(msg: string): "rpm" | "rpd" | "network" | null {
+  function classifyError(msg: string): "rpm" | "rpd" | "safety" | "network" | null {
     if (NETWORK_DROP_RE.test(msg)) return "network";
+    if (SAFETY_REJECT_RE.test(msg)) return "safety";
     if (RPD_QUOTA_RE.test(msg)) return "rpd";
     if (RPM_LIMIT_RE.test(msg)) return "rpm";
     return null;
