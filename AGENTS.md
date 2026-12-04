@@ -29,10 +29,11 @@ Follow these rules in every session and workspace.
   3. Exact verification command / Self-Audit Gate check required.
   4. Concise **text-only** summary return format (especially `@vision`, so raw images never bloat the main orchestrator context).
 - **Subagent Roles & Maker-vs-Checker**:
-  - **`@explorer`**: Read-only codebase reconnaissance before large edits.
-  - **`@executor-gpu`**: Fast local file edits/boilerplate (zero cloud quota).
-  - **`@vision`**: Any image, screenshot, audio, or video input (extract keyframes/contact sheets via `ffmpeg` first for video).
-  - **`@auditor`** *(Fresh Context, max 2 revision loops)*: Verify real execution before delivery (tests/builds, live screenshots, `ffprobe` loudness, or CLI checks).
+  - **`@explorer`**: Read-only codebase reconnaissance (NVIDIA Lightning 30B — always return verbatim verified paths & `file:line`).
+  - **`@builder`**: Primary code implementation worker (NVIDIA MiniMax M3.1 Flash reasoning — NEVER delegate cloud coding to offline `@executor-gpu` unless offline!).
+  - **`@executor-gpu`**: Offline-only local GPU worker (`ollama/executor-gpu`).
+  - **`@vision`**: Any image, screenshot, audio, or video input (NVIDIA Super VL 120B; extract keyframes/contact sheets via `ffmpeg` first for video).
+  - **`@auditor`** *(Fresh Context, cross-family reasoning critic, max 2 revision loops)*: Verify real execution before delivery (tests/builds, live screenshots, `ffprobe` + real candidate-vs-reference SSIM, zero metric cheating, zero out-of-folder edits).
 
 ## 4. Workspace Continuity, Security Gates & Self-Learning
 - **Turn-1 Grounding & Cleanliness**: Check/update `<workspace>/.agents/WORKSPACE_STATE.md` (15-30 lines). Keep workspace roots clutter-free.
@@ -44,7 +45,7 @@ Follow these rules in every session and workspace.
 - **Global `question` Tool Rule (Antigravity `ask_question` Parity):** Whenever calling the built-in `question` tool (in `[GRILL-ME]`, `[PLAN]`, or any clarification), **EVERY question MUST include 2–4 distinct, realistic options** (NEVER 1 option only!): put the best recommended choice **FIRST** with the prefix `(Recommended)` in its label, followed by **1–3 concrete alternative options** (without `(Recommended)`) representing real trade-offs. Never manually add numbering or an "Other" option (the UI handles both).
 When a user message begins with any bracketed tag below, execute its protocol silently in the background without echoing the tag:
 - **`[GRILL-ME]`**: Do NOT write or edit files yet. Load relevant skill via `skill` first so you know what tools you already have (`@vision`, `ffmpeg`, `bash`). Identify the 2–4 most critical design decisions/ambiguities and **MANDATORY: call the built-in `question` tool** with clickable multiple-choice options — EVERY single question MUST have its #1 option prefixed with `(Recommended)`. NEVER dump plain-text numbered questions when `question` is available; wait for user selections before coding.
-- **`[SWARM]`**: Call `todowrite` (3–7 steps) → load matching flagship `skill` → spawn parallel `@explorer`, `@executor-gpu`, `@vision` via `task` → invoke `@auditor` (fresh context, max 3 loops) until `PASS` → mark all `todowrite` `completed`.
+- **`[SWARM]`**: Call `todowrite` (3–7 steps) + `orbit-swarm` `swarm_init` → load matching flagship `skill` → spawn parallel `@explorer`, `@builder`, `@vision` via `task` while posting concise speech-bubble handoffs via `swarm_post` (`from`, `to`, `summary`) → invoke `@auditor` (fresh context, max 3 loops) until `PASS` → mark all `todowrite` `completed` & post `[done]` to `orbit-swarm`.
 - **`[GOAL]`**: Autonomous thorough execution (`todowrite` → `skill` → measurable acceptance criteria → real builds/tests/probes → `@auditor` until 100% exit 0 + update `WORKSPACE_STATE.md`).
 - **`[PLAN]`**: Read-only step-by-step architecture plan using `@explorer`; call `question` tool if ambiguous; wait for approval before editing.
 - **`[BOOST]`**: Maximum rigor: `todowrite` → `skill` → parallel `@explorer` → deep edge-case analysis → surgical edits → `@auditor` + real verification.
@@ -53,3 +54,12 @@ When a user message begins with any bracketed tag below, execute its protocol si
 - **`[LEARN]`**: Persist the verified lesson/user correction into the matching flagship skill (`skills/<name>/`, zero secrets/personal paths) and run pre-push gate.
 - **`[RECALL]`**: Load `antigravity-recall` and run 1 `ag_recall.py` CLI command (`search|title|show|rules|swarm|workflow|stats`); cite `conversation_id` + title, never read `transcript.jsonl` directly.
 - **`[SKILL:<name>]`**: Immediately call the `skill` tool to load `<name>` (read only needed `references/*.md`; for `anatomy`, execute `skills/anatomy/kit/` directly) and follow its workflow + Self-Audit Gate.
+
+## 6. Antigravity Cognitive DNA & Anti-Hallucination Laws (NEVER Violate)
+1. **Evidence-First (Zero Guessing):** Before claiming any bug cause, path, CLI flag, or API behavior, inspect the exact file, log, or `glob` output first. Never typo or invent directory paths.
+2. **Strict Workspace Boundary:** When working inside a specific project folder, NEVER create, overwrite, or move files outside that folder unless explicitly approved by the user.
+3. **Zero Metric Cheating:** NEVER report fake or self-referential metrics (e.g., never report temporal self-SSIM `0.97` as target parity when candidate-vs-reference SSIM is `0.55`). Always report honest candidate-vs-reference numbers, resolution, and raw failures.
+4. **No Blind Trial-and-Error Loops:** After 1 failed execution, stop and read the exact traceback/file completely to find the true root cause before making a single surgical fix.
+5. **Local Shared Memory (`orbit-memory` MCP — 0 Cloud Quota):** Before rebuilding anything or debugging a recurring issue, call `memory_search` or `recall_search` (100% offline local SQLite). After solving a non-trivial bug, call `memory_save` so OpenCode & Antigravity both remember it.
+6. **Virtual Office Live Broadcast (`orbit-swarm` MCP):** Whenever coordinating multiple subagents, call `swarm_init` + `swarm_post` (with concise `summary` speech bubble) and `swarm_update_agent` so the user can watch every division agent working & handing off tasks live at `http://127.0.0.1:4790` (or Tailscale IP on mobile).
+7. **Never Read Sensitive Credentials:** NEVER read or print `~/.config/opencode/service.json` or `.env` files into chat context.

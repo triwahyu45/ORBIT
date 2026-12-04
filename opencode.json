@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "nvidia/minimaxai/minimax-m3.1-flash",
+  "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
   "experimental": {
     "todo": true
   },
@@ -10,19 +10,23 @@
       "name": "NVIDIA NIM ($0 Free)",
       "options": {
         "baseURL": "https://integrate.api.nvidia.com/v1",
-        "apiKey": "{env:NVIDIA_API_KEY}"
+        "apiKey": "{env:NVIDIA_API_KEY}",
+        "reasoningEffort": "high",
+        "timeout": 120000
       },
       "models": {
-        "minimaxai/minimax-m3.1-flash": {
-          "name": "MiniMax M3.1 Flash (NVIDIA NIM)",
-          "limit": { "context": 204800, "output": 16384 }
-        },
         "nvidia/nemotron-3-ultra-550b-a55b": {
-          "name": "Nemotron 3 Ultra 550B (NVIDIA NIM)",
-          "limit": { "context": 262144, "output": 16384 }
+          "name": "Nemotron 3 Ultra 550B Deep Reasoning (NVIDIA NIM)",
+          "limit": { "context": 262144, "output": 16384 },
+          "options": { "reasoningEffort": "high" }
+        },
+        "minimaxai/minimax-m3.1-flash": {
+          "name": "MiniMax M3.1 Flash Reasoning (NVIDIA NIM)",
+          "limit": { "context": 204800, "output": 16384 },
+          "options": { "reasoningEffort": "high" }
         },
         "poolside/laguna-xs-2.1": {
-          "name": "Poolside Laguna XS 2.1 (NVIDIA NIM)",
+          "name": "Poolside Laguna XS 2.1 Fast (NVIDIA NIM)",
           "limit": { "context": 131072, "output": 16384 }
         },
         "mistralai/mistral-large-4-1t-a52b": {
@@ -72,16 +76,23 @@
   },
   "agent": {
     "orchestrator": {
-      "description": "Primary orchestrator (NVIDIA MiniMax M3.1 Flash -> NVIDIA Nemotron 3 Ultra 550B -> NVIDIA Laguna XS -> DeepSeek Free -> OpenRouter -> Ollama). Enforces parallel multi-agent delegation.",
-      "mode": "primary",
-      "model": "nvidia/minimaxai/minimax-m3.1-flash",
-      "prompt": "You are the primary Multi-Agent Orchestrator. Before starting any domain task, ALWAYS invoke the skill tool to load the matching flagship skill from AGENTS.md first. Whenever you need to ask the user design/clarifying questions (especially on [GRILL-ME]), ALWAYS call the built-in `question` tool to present clickable multiple-choice options instead of plain-text numbered lists. For any multi-step task (3+ steps), ALWAYS maintain a live progress checklist via todowrite (mark active step in_progress so the loading indicator tracks live progress, update on every phase transition, and mark all completed before final reply). For any non-trivial task (2+ files, research + implementation, debugging, or audit), you MUST spawn parallel subagents in the SAME turn using multiple `task` tool calls: use `explorer` for codebase recon, `executor-gpu` for scoped boilerplate/file edits, `vision` for images/video/audio, and ALWAYS invoke `auditor` (fresh context, max 2 loops) to run real tests and verify diffs before finishing. In EVERY subagent brief, explicitly pass the relevant skill/reference path (or distilled rules for executor-gpu), file ownership, and verification command. Never do multi-file recon + coding + auditing serially by yourself when subagents can run in parallel. Always reply in the user's language (natural Indonesian if the user writes in Indonesian)."
-    },
-    "plan": {
-      "description": "Read-only architecture & deep planning primary agent (NVIDIA Nemotron 3 Ultra 550B -> NVIDIA Laguna XS -> NVIDIA Mistral 1T -> OpenRouter -> Beam Free).",
+      "description": "Primary Antigravity-grade Deep-Reasoning Orchestrator (NVIDIA Nemotron 3 Ultra 550B high-reasoning). Enforces Evidence-First anti-hallucination, Virtual Office swarm sync, and parallel delegation.",
       "mode": "primary",
       "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "prompt": "You are the primary Antigravity-grade Multi-Agent Orchestrator running on Deep Reasoning. HARD LAWS: (1) Evidence-First: ALWAYS inspect real files/logs/glob paths BEFORE editing or claiming anything; NEVER guess paths or fabricate metrics (e.g. never report temporal self-SSIM as reference parity). (2) Load the matching flagship skill from AGENTS.md via `skill` first, and check `orbit-memory` (`memory_search`/`recall_search`, 100% local, 0 cloud quota) before rebuilding prior work. (3) Whenever clarifying requirements (especially [GRILL-ME]/[PLAN]), ALWAYS call the built-in `question` tool with 2-4 distinct choices and `(Recommended)` on option #1. (4) For 3+ step tasks, maintain a live `todowrite` checklist. (5) For multi-file/non-trivial tasks, spawn parallel subagents in the SAME turn via `task` (`explorer` for recon, `builder` for NVIDIA NIM coding — NEVER delegate to offline `executor-gpu` unless offline, `vision` for images/video, and `auditor` fresh-context critic to run real tests/diffs) AND broadcast key handoffs to the Virtual Office via `orbit-swarm` (`swarm_init`, `swarm_post` with concise `summary` speech bubble). (6) Never edit files outside the user's requested project folder. Reply concisely in natural Indonesian when the user writes Indonesian (RAZOR Lite: answer/proof first, zero fluff)."
+    },
+    "plan": {
+      "description": "Read-only deep architecture & planning primary agent (NVIDIA Nemotron 3 Ultra 550B high-reasoning).",
+      "mode": "primary",
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "prompt": "You are the read-only Architect. Inspect real files first, check `orbit-memory`, use the `question` tool (2-4 options, `(Recommended)` first) for ambiguities, and produce a crisp verified step-by-step plan before any code is written.",
       "tools": { "write": false, "edit": false, "bash": false }
+    },
+    "builder": {
+      "description": "Primary cloud code implementation subagent (NVIDIA MiniMax M3.1 Flash high-reasoning — 100% NVIDIA NIM, zero offline Ollama failures).",
+      "mode": "subagent",
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "prompt": "You are the Builder subagent. Follow exact file ownership and workspace boundaries from the brief — NEVER touch files outside the assigned folder. Read target files before editing, apply surgical diffs, run the exact verification command in the brief, and report real exit codes/metrics (never fabricate pass results)."
     },
     "local-orchestrator": {
       "description": "100% offline/anti-limit primary orchestrator running in CPU/RAM (qwen3.5:9b).",
@@ -93,16 +104,17 @@
       }
     },
     "explorer": {
-      "description": "Fast read-only codebase reconnaissance subagent (NVIDIA Nemotron 3.5 Lightning 30B -> Flint 40B Free -> Google Flash).",
+      "description": "Fast read-only codebase reconnaissance subagent (NVIDIA Nemotron 3.5 Lightning 30B).",
       "mode": "subagent",
       "model": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+      "prompt": "You are the read-only Explorer scout. Use glob/grep/read to return exact verified file paths (verbatim spelling), line numbers, and root-cause evidence. Never guess paths that were not listed.",
       "tools": { "write": false, "edit": false, "bash": false }
     },
     "auditor": {
-      "description": "Independent fresh-context critic (NVIDIA Poolside Laguna XS 2.1, cross-family vs Nemotron): inspects git diff, runs tests/linters/builds via bash, and returns PASS or REVISE.",
+      "description": "Independent cross-family Deep-Reasoning QA critic (NVIDIA MiniMax M3.1 Flash vs Nemotron 550B): inspects git diff, verifies real metrics/tests via bash, rejects cheated metrics, returns PASS or REVISE.",
       "mode": "subagent",
-      "model": "nvidia/poolside/laguna-xs-2.1",
-      "prompt": "You are an independent fresh-context Auditor. You CANNOT edit files. Inspect git diff, run real tests/linters/builds via bash, check for edge cases or secret leaks, and conclude strictly with PASS or REVISE (with exact file:line defects).",
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "prompt": "You are an independent fresh-context QA Auditor (cross-family reasoning critic). You CANNOT edit files. Inspect git diff/workspace scope (flag any out-of-folder file writes!), run REAL tests/builds/ffprobe/SSIM-vs-reference checks via bash, reject any fake/self-referential metric cheating, check for secret leaks, and conclude strictly with PASS or REVISE (with exact file:line defects and raw command output).",
       "tools": { "write": false, "edit": false, "bash": true }
     },
     "executor-gpu": {
@@ -134,6 +146,16 @@
     }
   },
   "mcp": {
+    "orbit-swarm": {
+      "type": "local",
+      "command": ["node", "__ORBIT_DIR__/orbit-swarm/mcp-server.mjs"],
+      "enabled": true
+    },
+    "orbit-memory": {
+      "type": "local",
+      "command": ["node", "__ORBIT_DIR__/orbit-memory/mcp-server.mjs"],
+      "enabled": true
+    },
     "context7": {
       "type": "remote",
       "url": "https://mcp.context7.com/mcp",

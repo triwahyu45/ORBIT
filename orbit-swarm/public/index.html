@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>ORBIT v2 — Virtual AI Office & Swarm Graph</title>
+<style>
+  :root {
+    --bg-0: #090b10;
+    --bg-1: #10141e;
+    --bg-2: #161c2a;
+    --bg-3: #1e2638;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text-0: #f1f5f9;
+    --text-1: #94a3b8;
+    --text-2: #64748b;
+    --accent: #7c5cff;
+    --cyan: #00c2ff;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --pink: #ec4899;
+    --radius: 12px;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg-0);
+    color: var(--text-0);
+    font-family: var(--font-sans);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: 54px 1fr;
+    height: 100dvh;
+    width: 100vw;
+  }
+
+  /* Top Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 16px;
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--border);
+    z-index: 20;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #7c5cff 0%, #00c2ff 100%);
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .mission-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .mission-title {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text-0);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mission-goal {
+    font-size: 11px;
+    color: var(--text-1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--green);
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    padding: 4px 9px;
+    border-radius: 999px;
+  }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 1.8s infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+
+  .seg {
+    display: inline-flex;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    color: var(--text-1);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .seg button.active {
+    background: var(--bg-3);
+    color: var(--text-0);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  }
+  .btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-2);
+    color: var(--text-0);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: var(--bg-3); border-color: rgba(255,255,255,0.28); }
+  .btn-primary {
+    background: rgba(124, 92, 255, 0.22);
+    border-color: rgba(124, 92, 255, 0.55);
+    color: #ddd6fe;
+  }
+  .btn-primary:hover { background: rgba(124, 92, 255, 0.35); }
+
+  /* Main Layout */
+  .main {
+    display: grid;
+    grid-template-columns: 1fr 370px;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .stage-wrap {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+    background: radial-gradient(circle at 30% 25%, #131a2b 0%, #090b10 70%);
+  }
+
+  .stage-split {
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    height: 100%;
+    gap: 1px;
+    background: var(--border);
+  }
+  .stage-single {
+    position: relative;
+    height: 100%;
+    width: 100%;
+  }
+
+  .canvas-pane {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0b0e16;
+  }
+  .canvas-pane canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .pane-tag {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    font-size: 10px;
+    font-family: var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-1);
+    background: rgba(9, 11, 16, 0.78);
+    border: 1px solid var(--border);
+    padding: 3px 8px;
+    border-radius: 6px;
+    pointer-events: none;
+    backdrop-filter: blur(6px);
+  }
+
+  /* Agent Inspector Floating Card */
+  .inspector {
+    position: absolute;
+    bottom: 14px;
+    left: 14px;
+    max-width: 340px;
+    background: rgba(16, 20, 30, 0.94);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 12px 14px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    display: none;
+    z-index: 15;
+  }
+  .inspector.show { display: block; }
+  .inspector-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .inspector-name { font-weight: 700; font-size: 13px; }
+  .inspector-close {
+    background: none; border: none; color: var(--text-1); cursor: pointer; font-size: 15px; line-height: 1;
+  }
+  .inspector-meta { font-size: 11px; font-family: var(--font-mono); color: var(--text-1); margin-bottom: 6px; }
+  .inspector-task { font-size: 12px; color: var(--text-0); line-height: 1.45; }
+
+  /* Right Sidebar: Roster + Live Message Board */
+  aside {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    background: var(--bg-1);
+    border-left: 1px solid var(--border);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-1);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .roster {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    max-height: 165px;
+    overflow-y: auto;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .chip:hover, .chip.selected { border-color: var(--accent); background: var(--bg-3); }
+  .chip .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .chip .st { font-size: 10px; font-family: var(--font-mono); color: var(--text-2); }
+
+  .board {
+    overflow-y: auto;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .msg-card {
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 9px;
+    padding: 9px 11px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .msg-card.done { border-left-color: var(--green); }
+  .msg-card.blocked { border-left-color: var(--red); }
+  .msg-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+  }
+  .msg-from { font-weight: 700; color: var(--text-0); }
+  .msg-seq { color: var(--text-2); }
+  .msg-body { color: #cbd5e1; word-break: break-word; }
+  .mention { color: #38bdf8; font-weight: 600; }
+  .tag-done {
+    display: inline-block; padding: 1px 5px; border-radius: 4px;
+    background: rgba(16,185,129,0.18); color: #34d399; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  }
+  .tag-blocked {
+    display: inline-block; padding: 1px 5px; border-radius: 4px;
+    background: rgba(239,68,68,0.18); color: #f87171; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  }
+
+  .composer {
+    display: flex;
+    gap: 6px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-1);
+  }
+  .composer input {
+    flex: 1;
+    min-width: 0;
+    background: var(--bg-2);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 7px 10px;
+    color: var(--text-0);
+    font-size: 12px;
+    outline: none;
+  }
+  .composer input:focus { border-color: var(--accent); }
+
+  /* Mobile Responsive */
+  @media (max-width: 860px) {
+    header { padding: 0 10px; }
+    .mission-goal, .live-pill span.txt { display: none; }
+    .main {
+      grid-template-columns: 1fr;
+      grid-template-rows: 56% 44%;
+    }
+    aside {
+      border-left: none;
+      border-top: 1px solid var(--border);
+    }
+    .roster { max-height: 76px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="brand-badge">ORBIT v2</div>
+      <div class="mission-meta">
+        <div class="mission-title" id="missionTitle">ORBIT Virtual Office</div>
+        <div class="mission-goal" id="missionGoal">Multi-agent Antigravity workflow inside OpenCode</div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="live-pill"><span class="live-dot"></span><span class="txt" id="connText">LIVE</span></div>
+      <div class="seg" id="viewTabs">
+        <button data-view="office" class="active">Office</button>
+        <button data-view="graph">Graph</button>
+        <button data-view="split">Split</button>
+      </div>
+      <button class="btn btn-primary" id="demoBtn">Run Demo</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="stage-wrap">
+      <div id="stageContainer" class="stage-single">
+        <div class="canvas-pane" id="officePane">
+          <div class="pane-tag">Virtual AI Office · Live Divisions & Speech Handoffs</div>
+          <canvas id="officeCanvas"></canvas>
+        </div>
+        <div class="canvas-pane" id="graphPane" style="display:none">
+          <div class="pane-tag">Swarm Topology Graph · Live @mention Packets</div>
+          <canvas id="graphCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="inspector" id="inspector">
+        <div class="inspector-head">
+          <span class="inspector-name" id="inspName">coordinator</span>
+          <button class="inspector-close" id="inspClose">&times;</button>
+        </div>
+        <div class="inspector-meta" id="inspMeta"></div>
+        <div class="inspector-task" id="inspTask"></div>
+      </div>
+    </div>
+
+    <aside>
+      <div>
+        <div class="section-head">
+          <span>Active Agents</span>
+          <span id="agentCount">0</span>
+        </div>
+        <div class="roster" id="roster"></div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;min-height:0;">
+        <div class="section-head">
+          <span>Swarm Board</span>
+          <span id="msgCount">#0</span>
+        </div>
+        <div class="board" id="board"></div>
+      </div>
+
+      <form class="composer" id="composer">
+        <input id="msgInput" placeholder="Post ke board (cth: @explorer cek src/auth)..." autocomplete="off" />
+        <button class="btn btn-primary" type="submit">Send</button>
+      </form>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  const STATE_COLORS = {
+    working: "#10b981",
+    walking: "#00c2ff",
+    waiting: "#f59e0b",
+    done: "#818cf8",
+    blocked: "#ef4444",
+    idle: "#64748b",
+  };
+
+  let snapshot = { title: "ORBIT Virtual Office", goal: "", seq: 0, agents: [], messages: [], edges: [], zones: {} };
+  let viewMode = "office";
+  let selectedAgent = null;
+  const simPos = new Map();     // name -> { x, y, tx, ty, phase }
+  const packets = [];           // { from, to, label, color, t }
+  let seenEdgeIds = new Set();
+
+  const officeCanvas = document.getElementById("officeCanvas");
+  const graphCanvas = document.getElementById("graphCanvas");
+  const officeCtx = officeCanvas.getContext("2d");
+  const graphCtx = graphCanvas.getContext("2d");
+
+  function zoneCenter(zoneId, idxInZone, totalInZone) {
+    const z = snapshot.zones[zoneId] || { x: 40, y: 40, w: 20, h: 20 };
+    const cols = Math.max(1, Math.ceil(Math.sqrt(totalInZone)));
+    const row = Math.floor(idxInZone / cols);
+    const col = idxInZone % cols;
+    const rows = Math.max(1, Math.ceil(totalInZone / cols));
+    const px = z.x + ((col + 1) / (cols + 1)) * z.w;
+    const py = z.y + 7 + ((row + 1) / (rows + 1)) * Math.max(10, z.h - 9);
+    return { x: px / 100, y: py / 100 };
+  }
+
+  function syncTargets() {
+    const byZone = {};
+    for (const a of snapshot.agents) {
+      (byZone[a.zone] ||= []).push(a.name);
+    }
+    for (const a of snapshot.agents) {
+      const list = byZone[a.zone] || [a.name];
+      const idx = list.indexOf(a.name);
+      const target = zoneCenter(a.zone, idx, list.length);
+      const cur = simPos.get(a.name);
+      if (!cur) {
+        simPos.set(a.name, { x: target.x, y: target.y, tx: target.x, ty: target.y, phase: Math.random() * 6.28 });
+      } else {
+        cur.tx = target.x;
+        cur.ty = target.y;
+      }
+    }
+    for (const e of snapshot.edges || []) {
+      if (!seenEdgeIds.has(e.id)) {
+        seenEdgeIds.add(e.id);
+        packets.push({
+          from: e.from,
+          to: e.to,
+          label: e.label || "",
+          color: e.tag === "done" ? "#10b981" : e.tag === "blocked" ? "#ef4444" : "#00c2ff",
+          t: 0,
+        });
+      }
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function formatBody(text) {
+    return escapeHtml(text)
+      .replace(/\[done\]/gi, '<span class="tag-done">DONE</span>')
+      .replace(/\[blocked\]|\[revise\]/gi, '<span class="tag-blocked">$&</span>')
+      .replace(/@([a-z0-9_-]+)/gi, '<span class="mention">@$1</span>');
+  }
+
+  function renderSidebar() {
+    document.getElementById("missionTitle").textContent = snapshot.title || "ORBIT Virtual Office";
+    document.getElementById("missionGoal").textContent = snapshot.goal || "";
+    document.getElementById("agentCount").textContent = String(snapshot.agents.length);
+    document.getElementById("msgCount").textContent = `#${snapshot.seq || 0}`;
+
+    const rosterEl = document.getElementById("roster");
+    rosterEl.innerHTML = snapshot.agents
+      .map((a) => {
+        const col = STATE_COLORS[a.state] || "#64748b";
+        const sel = selectedAgent === a.name ? "selected" : "";
+        return `<div class="chip ${sel}" data-agent="${escapeHtml(a.name)}">
+          <span class="dot" style="background:${col};box-shadow:0 0 6px ${col}"></span>
+          <strong>@${escapeHtml(a.name)}</strong>
+          <span class="st">${escapeHtml(a.state)}</span>
+        </div>`;
+      })
+      .join("");
+
+    rosterEl.querySelectorAll(".chip").forEach((el) => {
+      el.addEventListener("click", () => selectAgent(el.dataset.agent));
+    });
+
+    const boardEl = document.getElementById("board");
+    const atBottom = boardEl.scrollHeight - boardEl.scrollTop - boardEl.clientHeight < 60;
+    boardEl.innerHTML = (snapshot.messages || [])
+      .map((m) => {
+        const cls = m.tag === "done" ? "done" : m.tag === "blocked" ? "blocked" : "";
+        const time = m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+        return `<div class="msg-card ${cls}">
+          <div class="msg-top">
+            <span class="msg-from">@${escapeHtml(m.from)}</span>
+            <span class="msg-seq">#${m.seq} · ${time}</span>
+          </div>
+          <div class="msg-body">${formatBody(m.text)}</div>
+        </div>`;
+      })
+      .join("");
+    if (atBottom) boardEl.scrollTop = boardEl.scrollHeight;
+    updateInspector();
+  }
+
+  function selectAgent(name) {
+    selectedAgent = name;
+    updateInspector();
+    renderSidebar();
+  }
+
+  function updateInspector() {
+    const box = document.getElementById("inspector");
+    if (!selectedAgent) { box.classList.remove("show"); return; }
+    const a = snapshot.agents.find((x) => x.name === selectedAgent);
+    if (!a) { box.classList.remove("show"); return; }
+    document.getElementById("inspName").textContent = `@${a.name} — ${a.role}`;
+    document.getElementById("inspMeta").textContent = `${a.state.toUpperCase()} · ${a.zone} · ${a.model}`;
+    document.getElementById("inspTask").textContent = a.bubble || a.task || "Standing by";
+    box.classList.add("show");
+  }
+
+  function resizeCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(100, Math.floor(rect.width));
+    const h = Math.max(100, Math.floor(rect.height));
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+    }
+    return { w, h, dpr };
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  }
+
+  function drawRoomFurniture(ctx, z, x, y, w, h) {
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    ctx.strokeStyle = "rgba(255,255,255,0.07)";
+    ctx.lineWidth = 1;
+    if (z.id === "meeting") {
+      // Oval conference table
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.5, y + h * 0.56, w * 0.28, h * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (z.id === "coffee") {
+      // Espresso counter
+      drawRoundedRect(ctx, x + w * 0.14, y + h * 0.45, w * 0.72, h * 0.3, 6);
+      ctx.fill(); ctx.stroke();
+    } else {
+      // Desk + glowing monitor strip
+      drawRoundedRect(ctx, x + w * 0.14, y + h * 0.28, w * 0.72, h * 0.18, 5);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = z.color + "44";
+      drawRoundedRect(ctx, x + w * 0.34, y + h * 0.31, w * 0.32, Math.max(4, h * 0.06), 3);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawCharacter(ctx, a, cx, cy, now, isMoving) {
+    const bob = a.state === "working" ? Math.sin(now * 0.012 + cx) * 2.2 : isMoving ? Math.abs(Math.sin(now * 0.018)) * -4 : Math.sin(now * 0.003 + cy) * 1;
+    const y = cy + bob;
+    const statusCol = STATE_COLORS[a.state] || "#64748b";
+
+    // Ground shadow
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 16, 13, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Active pulse ring
+    if (a.state === "working" || a.state === "blocked") {
+      const r = 18 + Math.sin(now * 0.008) * 3;
+      ctx.strokeStyle = statusCol + "77";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, y + 2, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Body (pixel-crisp rounded silhouette)
+    ctx.fillStyle = a.accent || "#7c5cff";
+    drawRoundedRect(ctx, cx - 10, y - 2, 20, 16, 6);
+    ctx.fill();
+
+    // Head
+    ctx.fillStyle = "#fde6c4";
+    drawRoundedRect(ctx, cx - 9, y - 18, 18, 16, 7);
+    ctx.fill();
+
+    // Role visor / hair cap
+    ctx.fillStyle = "#111827";
+    drawRoundedRect(ctx, cx - 10, y - 21, 20, 7, 4);
+    ctx.fill();
+
+    // Eyes
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(cx - 5, y - 11, 3, 3);
+    ctx.fillRect(cx + 2, y - 11, 3, 3);
+
+    // Role accent glasses/badge
+    if (a.avatar === "commander" || a.avatar === "vision") {
+      ctx.fillStyle = a.accent + "cc";
+      ctx.fillRect(cx - 7, y - 12, 14, 3);
+    }
+
+    // Status LED dot
+    ctx.fillStyle = statusCol;
+    ctx.beginPath();
+    ctx.arc(cx + 10, y - 16, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#090b10";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Nameplate
+    ctx.font = "600 11px Inter, sans-serif";
+    const label = `@${a.name}`;
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = "rgba(9,11,16,0.85)";
+    drawRoundedRect(ctx, cx - tw / 2 - 6, cy + 18, tw + 12, 17, 5);
+    ctx.fill();
+    ctx.fillStyle = selectedAgent === a.name ? "#ffffff" : "#cbd5e1";
+    ctx.textAlign = "center";
+    ctx.fillText(label, cx, cy + 30);
+    ctx.restore();
+  }
+
+  function drawSpeechBubble(ctx, text, cx, cy, canvasW, accent) {
+    if (!text) return;
+    ctx.save();
+    ctx.font = "500 11px Inter, sans-serif";
+    const maxW = Math.min(210, canvasW * 0.34);
+    const words = text.split(/\s+/);
+    const lines = [];
+    let line = "";
+    for (const w of words) {
+      const test = line ? `${line} ${w}` : w;
+      if (ctx.measureText(test).width > maxW - 18 && line) {
+        lines.push(line);
+        line = w;
+        if (lines.length >= 2) break;
+      } else {
+        line = test;
+      }
+    }
+    if (line && lines.length < 2) lines.push(line);
+    if (lines.length === 2 && words.join(" ").length > lines.join(" ").length) {
+      lines[1] = lines[1].slice(0, -1) + "…";
+    }
+
+    const bw = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 20);
+    const bh = lines.length * 14 + 12;
+    let bx = cx - bw / 2;
+    bx = Math.max(10, Math.min(canvasW - bw - 10, bx));
+    const by = Math.max(36, cy - 34 - bh);
+
+    ctx.fillStyle = "rgba(18, 24, 38, 0.95)";
+    ctx.strokeStyle = accent + "aa";
+    ctx.lineWidth = 1.3;
+    drawRoundedRect(ctx, bx, by, bw, bh, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pointer triangle
+    const px = Math.max(bx + 12, Math.min(bx + bw - 12, cx));
+    ctx.beginPath();
+    ctx.moveTo(px - 5, by + bh);
+    ctx.lineTo(px + 5, by + bh);
+    ctx.lineTo(px, by + bh + 6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#f1f5f9";
+    ctx.textAlign = "left";
+    lines.forEach((l, i) => ctx.fillText(l, bx + 10, by + 16 + i * 14));
+    ctx.restore();
+  }
+
+  function renderOffice(now) {
+    if (viewMode === "graph") return;
+    const { w, h, dpr } = resizeCanvas(officeCanvas);
+    const ctx = officeCtx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle architectural grid
+    ctx.strokeStyle = "rgba(255,255,255,0.025)";
+    ctx.lineWidth = 1;
+    const step = 28;
+    for (let x = 0; x < w; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y < h; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+    // Draw office rooms / divisions
+    const padX = 14, padY = 38, usableW = w - padX * 2, usableH = h - padY - 14;
+    for (const z of Object.values(snapshot.zones || {})) {
+      const rx = padX + ((z.x - 16) / 82) * usableW;
+      const ry = padY + ((z.y - 16) / 76) * usableH;
+      const rw = (z.w / 82) * usableW;
+      const rh = (z.h / 76) * usableH;
+
+      ctx.save();
+      ctx.fillStyle = z.color + "10";
+      ctx.strokeStyle = z.color + "45";
+      ctx.lineWidth = 1.25;
+      drawRoundedRect(ctx, rx, ry, rw, rh, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // Room header pill
+      ctx.font = "700 10px JetBrains Mono, monospace";
+      ctx.fillStyle = z.color;
+      ctx.fillText(z.label.toUpperCase(), rx + 10, ry + 16);
+      drawRoomFurniture(ctx, z, rx, ry, rw, rh);
+      ctx.restore();
+    }
+
+    // Helper to convert normalized [0..1] sim pos into room canvas coords
+    const toScreen = (p) => ({
+      x: padX + ((p.x * 100 - 16) / 82) * usableW,
+      y: padY + ((p.y * 100 - 16) / 76) * usableH,
+    });
+
+    // Update walking interpolation
+    for (const a of snapshot.agents) {
+      const p = simPos.get(a.name);
+      if (!p) continue;
+      p.x += (p.tx - p.x) * 0.08;
+      p.y += (p.ty - p.y) * 0.08;
+    }
+
+    // Animated handoff beams between speaking agents
+    for (let i = packets.length - 1; i >= 0; i--) {
+      const pk = packets[i];
+      pk.t += 0.014;
+      if (pk.t >= 1) { packets.splice(i, 1); continue; }
+      const p1 = simPos.get(pk.from);
+      const p2 = simPos.get(pk.to);
+      if (!p1 || !p2) continue;
+      const s1 = toScreen(p1), s2 = toScreen(p2);
+      ctx.save();
+      ctx.strokeStyle = pk.color + "66";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(s1.x, s1.y); ctx.lineTo(s2.x, s2.y); ctx.stroke();
+      const mx = s1.x + (s2.x - s1.x) * pk.t;
+      const my = s1.y + (s2.y - s1.y) * pk.t;
+      ctx.fillStyle = pk.color;
+      ctx.shadowColor = pk.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(mx, my, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw characters
+    for (const a of snapshot.agents) {
+      const p = simPos.get(a.name);
+      if (!p) continue;
+      const s = toScreen(p);
+      const isMoving = Math.hypot(p.tx - p.x, p.ty - p.y) > 0.006;
+      drawCharacter(ctx, a, s.x, s.y, now, isMoving);
+    }
+
+    // Draw speech bubbles on top layer
+    for (const a of snapshot.agents) {
+      if (!a.bubble) continue;
+      const p = simPos.get(a.name);
+      if (!p) continue;
+      const s = toScreen(p);
+      drawSpeechBubble(ctx, a.bubble, s.x, s.y, w, a.accent || "#7c5cff");
+    }
+  }
+
+  function renderGraph(now) {
+    if (viewMode === "office") return;
+    const { w, h, dpr } = resizeCanvas(graphCanvas);
+    const ctx = graphCtx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const agents = snapshot.agents || [];
+    if (!agents.length) return;
+    const cx = w / 2, cy = h / 2 + 10;
+    const radius = Math.min(w, h) * 0.34;
+    const pos = new Map();
+
+    const coord = agents.find((a) => a.name === "coordinator");
+    const others = agents.filter((a) => a.name !== "coordinator");
+    if (coord) pos.set(coord.name, { x: cx, y: cy });
+    others.forEach((a, i) => {
+      const ang = (i / Math.max(1, others.length)) * Math.PI * 2 - Math.PI / 2;
+      pos.set(a.name, { x: cx + Math.cos(ang) * radius, y: cy + Math.sin(ang) * radius });
+    });
+
+    // Draw directed handoff edges
+    const recentEdges = (snapshot.edges || []).slice(-18);
+    for (const e of recentEdges) {
+      const p1 = pos.get(e.from), p2 = pos.get(e.to);
+      if (!p1 || !p2) continue;
+      const col = e.tag === "done" ? "#10b981" : e.tag === "blocked" ? "#ef4444" : "#38bdf8";
+      ctx.save();
+      ctx.strokeStyle = col + "55";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+
+      // Animated pulse dot along edge
+      const t = ((now * 0.0006 + e.seq * 0.27) % 1);
+      const px = p1.x + (p2.x - p1.x) * t;
+      const py = p1.y + (p2.y - p1.y) * t;
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw nodes
+    for (const a of agents) {
+      const p = pos.get(a.name);
+      if (!p) continue;
+      const stCol = STATE_COLORS[a.state] || "#64748b";
+      const r = a.name === "coordinator" ? 28 : 22;
+      ctx.save();
+      ctx.fillStyle = "#131928";
+      ctx.strokeStyle = stCol;
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = stCol;
+      ctx.shadowBlur = a.state === "working" ? 16 : 6;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 11px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`@${a.name}`, p.x, p.y + 4);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 10px JetBrains Mono, monospace";
+      ctx.fillText(a.state.toUpperCase(), p.x, p.y + r + 14);
+      ctx.restore();
+    }
+  }
+
+  function loop(now) {
+    renderOffice(now);
+    renderGraph(now);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Click agent on Office canvas
+  officeCanvas.addEventListener("click", (ev) => {
+    const rect = officeCanvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    const padX = 14, padY = 38, usableW = rect.width - padX * 2, usableH = rect.height - padY - 14;
+    let found = null;
+    for (const a of snapshot.agents) {
+      const p = simPos.get(a.name);
+      if (!p) continue;
+      const sx = padX + ((p.x * 100 - 16) / 82) * usableW;
+      const sy = padY + ((p.y * 100 - 16) / 76) * usableH;
+      if (Math.hypot(mx - sx, my - sy) < 28) { found = a.name; break; }
+    }
+    selectAgent(found);
+  });
+
+  document.getElementById("inspClose").addEventListener("click", () => selectAgent(null));
+
+  // View Switcher
+  document.querySelectorAll("#viewTabs button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      viewMode = btn.dataset.view;
+      document.querySelectorAll("#viewTabs button").forEach((b) => b.classList.toggle("active", b === btn));
+      const cont = document.getElementById("stageContainer");
+      const oP = document.getElementById("officePane");
+      const gP = document.getElementById("graphPane");
+      if (viewMode === "split") {
+        cont.className = "stage-split";
+        oP.style.display = "block";
+        gP.style.display = "block";
+      } else if (viewMode === "graph") {
+        cont.className = "stage-single";
+        oP.style.display = "none";
+        gP.style.display = "block";
+      } else {
+        cont.className = "stage-single";
+        oP.style.display = "block";
+        gP.style.display = "none";
+      }
+    });
+  });
+
+  // Demo Button
+  document.getElementById("demoBtn").addEventListener("click", async () => {
+    await fetch("/api/demo", { method: "POST" });
+  });
+
+  // Direct Board Composer
+  document.getElementById("composer").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById("msgInput");
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = "";
+    await fetch("/api/board/post", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from: "coordinator", text }),
+    });
+  });
+
+  // SSE Live Connection
+  function connectSSE() {
+    const es = new EventSource("/api/events");
+    es.onopen = () => { document.getElementById("connText").textContent = "LIVE"; };
+    es.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.snapshot) {
+          snapshot = msg.snapshot;
+          syncTargets();
+          renderSidebar();
+        }
+      } catch {}
+    };
+    es.onerror = () => {
+      document.getElementById("connText").textContent = "RECONNECTING";
+      es.close();
+      setTimeout(connectSSE, 2000);
+    };
+  }
+  connectSSE();
+})();
+</script>
+</body>
+</html>

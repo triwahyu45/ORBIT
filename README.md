@@ -1,31 +1,34 @@
-# ORBIT
+# ORBIT v2
 
-**Antigravity-grade OpenCode configuration, multi-agent orchestration, and zero-re-prompt `$0` NVIDIA NIM + Local Ollama hybrid engine.**
+**Antigravity-grade OpenCode configuration, Deep-Reasoning NVIDIA NIM multi-agent orchestration, Virtual AI Office + Live Swarm Graph UI, and 100% local shared memory.**
 
-ORBIT brings the Google Antigravity workflow into [OpenCode](https://opencode.ai): parallel multi-agent delegation, live progress checklists (`todowrite`), automatic `WORKSPACE_STATE.md` grounding, flagship skill-first routing, and seamless failover across `$0` cloud models down to local Ollama (`Qwen 3.5`) when rate-limited or offline.
+ORBIT v2 brings the Google Antigravity workflow into [OpenCode](https://opencode.ai) v2.4+: deep reasoning (`reasoningEffort: "high"`), Evidence-First anti-hallucination DNA, live Virtual AI Office with walking division agents & floating speech bubbles, toggleable Swarm Topology Graph, shared MCP Message Board, and 100% offline SQLite recall memory (**zero Antigravity API quota used**).
 
 ## Architecture
 
-### Agent Roster (100% NVIDIA NIM Primary)
+### Agent Roster (100% NVIDIA NIM Deep-Reasoning Primary)
 
-| Agent | Role | Primary Model (`$0` NVIDIA NIM) | Fallback Chain |
+| Agent | Role | Primary Model (`$0` NVIDIA NIM) | Context / Output |
 | :--- | :--- | :--- | :--- |
-| **`orchestrator`** *(default)* | Parallel multi-agent coordinator | `nvidia/minimaxai/minimax-m3.1-flash` | Nemotron 3 Ultra 550B → Laguna XS 2.1 → Mistral 1T → DeepSeek Free → OpenRouter → HY4 → Gemini → `ollama/planner-cpu` |
-| **`plan`** | Read-only architecture & planning | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | MiniMax M3.1 Flash → Laguna XS 2.1 → Mistral 1T → OpenRouter → Beam Free → Gemini → `ollama/planner-cpu` |
-| **`auditor`** | Fresh-context critic (`PASS`/`REVISE`) | `nvidia/poolside/laguna-xs-2.1` | Nemotron 3 Ultra 550B → Beam Free → OpenRouter → Gemini → `ollama/planner-cpu` |
-| **`explorer`** | Fast read-only codebase recon | `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` | Flint 40B Free → Gemini → `ollama/executor-gpu` |
-| **`vision`** | Multimodal (image/video/audio) | `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | Nemotron 3 Nano Omni 30B → MiMo Free → Gemini → `ollama/vision-gpu` |
-| **`local-orchestrator`** | 100% offline primary (CPU/RAM) | `ollama/planner-cpu` (`qwen3.5:9b`, 32K ctx) | — |
-| **`executor-gpu`** | Fast local code worker (4 GB VRAM) | `ollama/executor-gpu` (`qwen3.5:4b`, 8K ctx) | — |
+| **`orchestrator`** *(default)* | Deep-reasoning parallel coordinator | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (`reasoningEffort: high`) | 262K / 16K |
+| **`plan`** | Read-only architecture & planning | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (`reasoningEffort: high`) | 262K / 16K |
+| **`builder`** | Cloud code implementation worker | `nvidia/minimaxai/minimax-m3.1-flash` (`reasoningEffort: high`) | 204K / 16K |
+| **`explorer`** | Fast read-only codebase recon | `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` | 262K / 16K |
+| **`vision`** | Multimodal (image/video/audio) | `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | 262K / 16K |
+| **`auditor`** | Cross-family QA critic (`PASS`/`REVISE`) | `nvidia/minimaxai/minimax-m3.1-flash` (`reasoningEffort: high`) | 204K / 16K |
+| **`local-orchestrator`** | Offline primary (CPU/RAM) | `ollama/planner-cpu` (`qwen3.5:9b`) | 32K / 4K |
+| **`executor-gpu`** | Offline local code worker (4 GB VRAM) | `ollama/executor-gpu` (`qwen3.5:4b`) | 8K / 2K |
 
-### Plugin Engine (`plugins/antigravity-engine.ts`)
+### ORBIT v2 Sidecar Suite
 
-- **Zero-Re-Prompt Auto-Failover**: Automatically aborts stalled retries, applies split cooldowns (`70s` RPM/TPM, `60m` RPD/402, `2m` network drop), switches to the next healthy `$0` model, and resumes via `session.promptAsync` without user intervention.
-- **Auto-Compaction on Cloud → Local**: Runs `session.summarize()` before dropping to local Ollama so context fits cleanly inside 32K/8K local windows.
-- **Live Checklist (`todowrite`)**: Registers a flexible `todowrite` custom tool accepting both `steps` and `todos` schemas.
-- **Workspace Continuity**: Injects `<workspace>/.agents/WORKSPACE_STATE.md` into system context on Turn-1 and preserves it across compactions.
-- **Clean Antigravity Slash Commands (`commands/`)**: `/swarm`, `/goal`, `/grill-me`, `/audit`, `/handoff`, and `/learn` keep the user chat bubble to a single clean line (`[TAG] <args>`) while injecting their full protocols invisibly into the system layer (`experimental.chat.system.transform`), leaving OpenCode's native built-in `/compact` untouched.
-- **Safety Gates**: Blocks destructive `bash` commands, blocks reading `service.json`/`.env` credentials into chat context, and prevents accidental secret leaks (`ghp_`, `AIza`, `nvapi-`, `sk_user_`) into `SKILL.md` or `references/` files.
+- **Virtual AI Office & Live Swarm Graph UI (`orbit-swarm/server.mjs` + `orbit-swarm/mcp-server.mjs`)**:
+  - Run `node orbit-swarm/server.mjs` → open **`http://127.0.0.1:4790`** on Desktop or **`http://<tailscale-ip>:4790`** on Mobile!
+  - 7 division rooms (**Coordinator HQ**, **Research Lab**, **Vision Studio**, **Dev Engineering**, **War Room & Sync**, **Audit & QA Room**, **Coffee Lounge**) with animated characters walking between rooms on `@mention` handoffs, floating **speech bubbles**, glowing message packets, toggleable **Swarm Graph View**, and live `#seq` Message Board.
+  - Exposes native MCP tools to OpenCode: `swarm_init`, `swarm_add_worker`, `swarm_post`, `swarm_read_board`, `swarm_status`, `swarm_update_agent`.
+- **100% Local Memory & Recall MCP (`orbit-memory/mcp-server.mjs`)**:
+  - Exposes `recall_search`, `recall_rules`, `recall_show` (local SQLite FTS5) + `memory_save`, `memory_search` (`~/.config/opencode/local-memory/lessons.jsonl`, auto-redacting secrets). Zero cloud tokens.
+- **Antigravity Cognitive DNA (`AGENTS.md` + `references/antigravity-dna.md`)**:
+  - Evidence-First anti-hallucination laws, strict workspace boundary enforcement, zero metric cheating, native `experimental.todo: true` (`todowrite`), global `(Recommended)` + 2–4 options rule for `question` tool, and 1-line clean slash commands (`/swarm`, `/goal`, `/grill-me`, `/plan`, `/boost`, `/audit`, `/handoff`, `/learn`, `/recall`).
 
 ## Quick Install
 

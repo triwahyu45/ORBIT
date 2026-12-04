@@ -12,6 +12,9 @@ New-Item -ItemType Directory -Force -Path $TargetDir | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "plugins") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "modelfiles") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "commands") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "orbit-swarm\public") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "orbit-memory") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "references") | Out-Null
 
 # Backup existing config if present
 $ExistingConfig = Join-Path $TargetDir "opencode.json"
@@ -21,12 +24,16 @@ if (Test-Path $ExistingConfig) {
     Write-Host "[ORBIT] Backed up existing opencode.json -> opencode.json.bak.$Stamp"
 }
 
-Copy-Item (Join-Path $ScriptDir "opencode.json") $TargetDir -Force
+$EscTarget = $TargetDir.Replace('\', '/')
+(Get-Content (Join-Path $ScriptDir "opencode.json") -Raw).Replace("__ORBIT_DIR__", $EscTarget) | Set-Content (Join-Path $TargetDir "opencode.json") -Encoding UTF8
 Copy-Item (Join-Path $ScriptDir "AGENTS.md") $TargetDir -Force
 Copy-Item (Join-Path $ScriptDir "package.json") $TargetDir -Force
 Copy-Item (Join-Path $ScriptDir "plugins\antigravity-engine.ts") (Join-Path $TargetDir "plugins\antigravity-engine.ts") -Force
 Copy-Item (Join-Path $ScriptDir "modelfiles\*") (Join-Path $TargetDir "modelfiles") -Force
 Copy-Item (Join-Path $ScriptDir "commands\*") (Join-Path $TargetDir "commands") -Force
+Copy-Item (Join-Path $ScriptDir "orbit-swarm\*") (Join-Path $TargetDir "orbit-swarm") -Recurse -Force
+Copy-Item (Join-Path $ScriptDir "orbit-memory\*") (Join-Path $TargetDir "orbit-memory") -Recurse -Force
+Copy-Item (Join-Path $ScriptDir "references\*") (Join-Path $TargetDir "references") -Recurse -Force
 
 if (Get-Command npm -ErrorAction SilentlyContinue) {
     Push-Location $TargetDir
