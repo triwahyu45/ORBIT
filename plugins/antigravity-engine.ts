@@ -199,6 +199,7 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
   const sessions = new Map<string, SessionState>();
   const cooldowns = new Map<string, number>();
   const sessionTodos = new Map<string, Array<{ text: string; status: string }>>();
+  let latestProtocol: { key: string; at: number } | null = null;
 
   async function notifyToast(title: string, message: string, variant: "info" | "warning" | "error" = "warning") {
     try {
@@ -344,6 +345,23 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
       }),
     },
 
+    "command.execute.before": async (input, _output) => {
+      const cmdKey = String(input.command || "").replace(/^\//, "").toUpperCase();
+      if (COMMAND_PROTOCOLS[cmdKey]) {
+        const prev = sessions.get(input.sessionID);
+        sessions.set(input.sessionID, {
+          agent: prev?.agent,
+          model: prev?.model,
+          failoverCount: 0,
+          isFailingOver: false,
+          lastUserText: input.arguments,
+          activeProtocol: cmdKey,
+          swarmActive: cmdKey === "SWARM" ? true : prev?.swarmActive,
+        });
+        latestProtocol = { key: cmdKey, at: Date.now() };
+      }
+    },
+
     "chat.message": async (input, output) => {
       const prev = sessions.get(input.sessionID);
       const isAutoResume = output.parts?.some(
@@ -355,6 +373,9 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
       const userText = textPart && "text" in textPart ? textPart.text : prev?.lastUserText;
       const tagMatch = typeof userText === "string" ? userText.match(COMMAND_TAG_RE) : null;
       const cmdKey = tagMatch ? (tagMatch[1] || tagMatch[2]).toUpperCase() : undefined;
+      if (cmdKey && COMMAND_PROTOCOLS[cmdKey]) {
+        latestProtocol = { key: cmdKey, at: Date.now() };
+      }
       const currentModel = input.model ?? prev?.model;
       sessions.set(input.sessionID, {
         agent: input.agent ?? prev?.agent,
@@ -402,8 +423,11 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
       }
       const sid = (input as { sessionID?: string } | undefined)?.sessionID;
       const st = sid ? sessions.get(sid) : undefined;
-      if (st?.activeProtocol && COMMAND_PROTOCOLS[st.activeProtocol]) {
-        output.system.push(COMMAND_PROTOCOLS[st.activeProtocol]);
+      const protoKey =
+        st?.activeProtocol ??
+        (!sid && latestProtocol && Date.now() - latestProtocol.at < 30_000 ? latestProtocol.key : undefined);
+      if (protoKey && COMMAND_PROTOCOLS[protoKey]) {
+        output.system.push(COMMAND_PROTOCOLS[protoKey]);
       } else if (st?.swarmActive) {
         output.system.push(COMMAND_PROTOCOLS.SWARM);
       }
