@@ -113,6 +113,7 @@ export class SwarmBoardStore extends EventEmitter {
       agents: structuredClone(DEFAULT_AGENTS),
       messages: [],
       edges: [],
+      todos: [],
     };
   }
 
@@ -196,6 +197,7 @@ export class SwarmBoardStore extends EventEmitter {
       this.state.seq = 0;
       this.state.messages = [];
       this.state.edges = [];
+      this.state.todos = [];
       this.state.agents = structuredClone(DEFAULT_AGENTS);
     }
     if (title) this.state.title = sanitize(title, 120);
@@ -360,6 +362,20 @@ export class SwarmBoardStore extends EventEmitter {
 
     this.emitUpdate("message", msg);
     return msg;
+  }
+
+  setTodos({ sessionId, todos = [] }) {
+    if (sessionId) this.useSession(sessionId);
+    const normalized = (Array.isArray(todos) ? todos : []).slice(0, 20).map((t, i) => ({
+      text: sanitize(t.content || t.step || t.title || t.text || `Step ${i + 1}`, 160),
+      status: String(t.status || "pending").toLowerCase(),
+    }));
+    const prevJson = JSON.stringify(this.state.todos || []);
+    const nextJson = JSON.stringify(normalized);
+    if (prevJson === nextJson) return normalized;
+    this.state.todos = normalized;
+    this.emitUpdate("todos", normalized);
+    return normalized;
   }
 
   readBoard({ since = 0, limit = 25, channel = "" } = {}) {

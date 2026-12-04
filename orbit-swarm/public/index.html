@@ -254,12 +254,97 @@
   /* Right Sidebar: Roster + Live Message Board */
   aside {
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto auto 1fr auto;
     background: var(--bg-1);
     border-left: 1px solid var(--border);
     min-height: 0;
     overflow: hidden;
   }
+
+  /* Antigravity-Exact Live Checklist (update_steps style) */
+  .steps-wrap {
+    border-bottom: 1px solid var(--border);
+    background: #0d111a;
+  }
+  .steps-bar-track {
+    height: 2px;
+    background: rgba(255, 255, 255, 0.06);
+    width: 100%;
+  }
+  .steps-bar-fill {
+    height: 100%;
+    background: #ffffff;
+    width: 0%;
+    transition: width 0.3s ease;
+  }
+  .steps-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px 13px;
+    max-height: 156px;
+    overflow-y: auto;
+  }
+  .step-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: 12px;
+    line-height: 1.38;
+  }
+  .step-icon {
+    width: 15px;
+    height: 15px;
+    margin-top: 1px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step-box-done {
+    width: 14px;
+    height: 14px;
+    border-radius: 3.5px;
+    background: #ffffff;
+    color: #090b10;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 6px rgba(255, 255, 255, 0.25);
+  }
+  .step-box-pending {
+    width: 14px;
+    height: 14px;
+    border-radius: 3.5px;
+    background: #07090e;
+    border: 1.5px solid rgba(255, 255, 255, 0.28);
+  }
+  .step-box-failed {
+    width: 14px;
+    height: 14px;
+    border-radius: 3.5px;
+    background: rgba(239, 68, 68, 0.22);
+    border: 1.5px solid #ef4444;
+    color: #f87171;
+    font-size: 10px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step-spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    border-top-color: #ffffff;
+    animation: spin 0.75s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .step-text.done { color: #94a3b8; }
+  .step-text.in_progress { color: #ffffff; font-weight: 600; }
+  .step-text.pending { color: #64748b; }
+  .step-text.failed { color: #fca5a5; }
 
   .section-head {
     display: flex;
@@ -429,6 +514,15 @@
         <div class="roster" id="roster"></div>
       </div>
 
+      <div class="steps-wrap" id="stepsWrap" style="display:none">
+        <div class="section-head">
+          <span>Steps (Live Checklist)</span>
+          <span id="stepsCount">0/0</span>
+        </div>
+        <div class="steps-bar-track"><div class="steps-bar-fill" id="stepsBar"></div></div>
+        <div class="steps-list" id="stepsList"></div>
+      </div>
+
       <div style="display:flex;flex-direction:column;min-height:0;">
         <div class="section-head">
           <span>Swarm Board</span>
@@ -553,6 +647,36 @@
     rosterEl.querySelectorAll(".chip").forEach((el) => {
       el.addEventListener("click", () => selectAgent(el.dataset.agent));
     });
+
+    // Render Antigravity-exact Live Checklist (spinner = in_progress, solid white square = done, dark square = pending)
+    const todos = snapshot.todos || [];
+    const stepsWrap = document.getElementById("stepsWrap");
+    if (todos.length > 0) {
+      stepsWrap.style.display = "block";
+      const doneCnt = todos.filter((t) => t.status === "completed" || t.status === "done").length;
+      document.getElementById("stepsCount").textContent = `${doneCnt}/${todos.length}`;
+      document.getElementById("stepsBar").style.width = `${Math.round((doneCnt / todos.length) * 100)}%`;
+      document.getElementById("stepsList").innerHTML = todos
+        .map((t) => {
+          const st = t.status === "done" ? "completed" : t.status;
+          let iconHtml = '<span class="step-box-pending"></span>';
+          let cls = "pending";
+          if (st === "completed") {
+            iconHtml = '<span class="step-box-done"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2.2 6.2L4.8 8.8L9.8 3.2" stroke="#090b10" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+            cls = "done";
+          } else if (st === "in_progress") {
+            iconHtml = '<span class="step-spinner"></span>';
+            cls = "in_progress";
+          } else if (st === "failed" || st === "cancelled") {
+            iconHtml = '<span class="step-box-failed">&times;</span>';
+            cls = "failed";
+          }
+          return `<div class="step-row"><span class="step-icon">${iconHtml}</span><span class="step-text ${cls}">${escapeHtml(t.text)}</span></div>`;
+        })
+        .join("");
+    } else {
+      stepsWrap.style.display = "none";
+    }
 
     const boardEl = document.getElementById("board");
     const atBottom = boardEl.scrollHeight - boardEl.scrollTop - boardEl.clientHeight < 60;

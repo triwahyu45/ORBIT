@@ -89,6 +89,25 @@ function pollOpenCodeDb() {
         bubble: isBusy ? `Sedang mengerjakan: ${r.title}` : state === "done" ? `[done] ${r.title}` : state === "blocked" ? `[blocked] ${r.title}` : "",
       });
     }
+
+    // Sync latest live todowrite checklist from session_part (OpenCode v2.4+)
+    const todoRow = db
+      .prepare(
+        "SELECT p.session_id, p.data, p.time_updated, s.directory FROM session_part p LEFT JOIN session_v2 s ON s.id = p.session_id WHERE p.type = 'tool' AND p.data LIKE '%todowrite%' ORDER BY p.time_created DESC LIMIT 1"
+      )
+      .get();
+    if (todoRow && todoRow.data) {
+      const tSig = `${todoRow.session_id}:${todoRow.time_updated}`;
+      if (seenSubagentState.get("__todos__") !== tSig) {
+        seenSubagentState.set("__todos__", tSig);
+        const parsed = JSON.parse(todoRow.data);
+        const items = parsed?.state?.input?.todos || parsed?.state?.input?.steps;
+        if (Array.isArray(items) && items.length) {
+          const slug = todoRow.directory ? path.basename(todoRow.directory).replace(/[^a-zA-Z0-9._-]/g, "-") : undefined;
+          store.setTodos({ sessionId: slug, todos: items });
+        }
+      }
+    }
   } catch {
     // Ignore transient SQLite WAL lock errors cleanly
   } finally {
@@ -125,6 +144,15 @@ function runDemoSimulation() {
     reset: true,
   });
 
+  store.setTodos({
+    todos: [
+      { content: "Recon auth middleware & locate refresh loop", status: "in_progress" },
+      { content: "Audit desktop & mobile login UI contrast", status: "in_progress" },
+      { content: "Patch single-flight mutex in token-refresh.ts", status: "pending" },
+      { content: "Run independent @auditor test suite & diff gate", status: "pending" },
+    ],
+  });
+
   const steps = [
     [
       400,
@@ -158,14 +186,23 @@ function runDemoSimulation() {
     ],
     [
       4400,
-      () =>
+      () => {
+        store.setTodos({
+          todos: [
+            { content: "Recon auth middleware & locate refresh loop", status: "completed" },
+            { content: "Audit desktop & mobile login UI contrast", status: "completed" },
+            { content: "Patch single-flight mutex in token-refresh.ts", status: "in_progress" },
+            { content: "Run independent @auditor test suite & diff gate", status: "pending" },
+          ],
+        });
         store.updateAgent({
           name: "builder",
           state: "working",
           zone: "dev",
           task: "Patching mutex lock in token-refresh.ts",
           bubble: "Lagi patch mutex lock di token-refresh.ts...",
-        }),
+        });
+      },
     ],
     [
       5800,
@@ -218,14 +255,23 @@ function runDemoSimulation() {
     ],
     [
       12000,
-      () =>
+      () => {
+        store.setTodos({
+          todos: [
+            { content: "Recon auth middleware & locate refresh loop", status: "completed" },
+            { content: "Audit desktop & mobile login UI contrast", status: "completed" },
+            { content: "Patch single-flight mutex in token-refresh.ts", status: "completed" },
+            { content: "Run independent @auditor test suite & diff gate", status: "completed" },
+          ],
+        });
         store.updateAgent({
           name: "coordinator",
           state: "done",
           zone: "hq",
           task: "Mission complete — all gates PASS",
           bubble: "Semua divisi PASS! Laporan siap dikirim ke user.",
-        }),
+        });
+      },
     ],
   ];
 
@@ -343,6 +389,13 @@ const server = http.createServer(async (req, res) => {
       const agent = store.updateAgent(body);
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify(agent));
+    }
+
+    if (url.pathname === "/api/swarm/todos" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const todos = store.setTodos(body);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ ok: true, todos }));
     }
 
     if (url.pathname === "/api/board/post" && req.method === "POST") {
