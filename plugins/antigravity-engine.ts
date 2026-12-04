@@ -41,6 +41,45 @@ const DESTRUCTIVE_BASH_RE = [
 const SENSITIVE_FILE_RE = /(?:^|[/\\])(?:service\.json|\.env(?:\.[^/\\]+)?)$/i;
 const SENSITIVE_BASH_READ_RE = /\bservice\.json\b/i;
 
+function checkWindowsPathTypo(text: string, workspaceDir?: string): string | null {
+  // Catch top-level drive folder typos AND ghost duplicate folders (e.g. "D:\Data Lokal" when workspace is "D:\Data_Lokal")
+  const norm = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, "");
+  let wsDrive = "";
+  let wsTopFolder = "";
+  if (workspaceDir) {
+    const wm = workspaceDir.match(/^([A-Za-z]):[\\/]([^\\/]+)/);
+    if (wm) {
+      wsDrive = `${wm[1].toUpperCase()}:\\`;
+      wsTopFolder = wm[2];
+    }
+  }
+
+  const re = /\b([A-Za-z]):(?:\\{1,2}|\/)([^\\/\r\n'"`:*?<>|]+)(?:\\{1,2}|\/)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const drive = `${m[1].toUpperCase()}:\\`;
+    const folder = m[2].trim();
+    if (!folder || folder.startsWith("$") || folder.startsWith("%")) continue;
+    const candidate = path.join(drive, folder);
+
+    // 1. Ghost-folder mismatch against active workspace root (even if ghost folder exists on disk!)
+    if (wsDrive && drive === wsDrive && folder.toLowerCase() !== wsTopFolder.toLowerCase() && norm(folder) === norm(wsTopFolder)) {
+      return `[ORBIT Workspace Boundary Guard] Path "${candidate}" is a typo/ghost folder! Active workspace root is "${path.join(wsDrive, wsTopFolder)}". Use relative paths from cwd or the exact spelling.`;
+    }
+
+    // 2. Non-existent folder with a close sibling on disk
+    try {
+      if (fs.existsSync(candidate) || !fs.existsSync(drive)) continue;
+      const entries = fs.readdirSync(drive);
+      const match = entries.find((e) => norm(e) === norm(folder));
+      if (match) {
+        return `[ORBIT Path Typo Guard] "${candidate}" does NOT exist! Exact folder on disk is "${path.join(drive, match)}". Use relative paths from cwd or exact spelling.`;
+      }
+    } catch {}
+  }
+  return null;
+}
+
 const SECRET_PATTERNS = [
   /ghp_[A-Za-z0-9]{20,}/,
   /github_pat_[A-Za-z0-9_]{20,}/,
@@ -142,6 +181,8 @@ export async function setupAntigravityEngine(ctx: any) {
         if (SENSITIVE_FILE_RE.test(fp)) {
           throw new Error(`Blocked reading sensitive credential file (${fp}) by ORBIT safety gate.`);
         }
+        const typoErr = checkWindowsPathTypo(fp, ctx?.location?.directory);
+        if (typoErr) throw new Error(typoErr);
       } else if (toolName === "bash" || toolName === "shell") {
         const cmd = String(input.command ?? "");
         for (const pat of DESTRUCTIVE_BASH_RE) {
@@ -150,8 +191,12 @@ export async function setupAntigravityEngine(ctx: any) {
         if (SENSITIVE_BASH_READ_RE.test(cmd)) {
           throw new Error("Blocked accessing service.json via shell by ORBIT safety gate.");
         }
+        const typoErr = checkWindowsPathTypo(cmd, ctx?.location?.directory);
+        if (typoErr) throw new Error(typoErr);
       } else if (toolName === "write" || toolName === "edit") {
         const fp = String(input.filePath ?? input.path ?? "");
+        const typoErr = checkWindowsPathTypo(fp, ctx?.location?.directory);
+        if (typoErr) throw new Error(typoErr);
         if (/SKILL\.md|[/\\]references[/\\]/i.test(fp)) {
           const content = String(input.content ?? input.newString ?? "");
           for (const pat of SECRET_PATTERNS) {

@@ -56,7 +56,7 @@ When a user message begins with any bracketed tag below, execute its protocol si
 - **`[SKILL:<name>]`**: Immediately call the `skill` tool to load `<name>` (read only needed `references/*.md`; for `anatomy`, execute `skills/anatomy/kit/` directly) and follow its workflow + Self-Audit Gate.
 
 ## 6. Antigravity Cognitive DNA & Anti-Hallucination Laws (NEVER Violate)
-1. **Evidence-First (Zero Guessing):** Before claiming any bug cause, path, CLI flag, or API behavior, inspect the exact file, log, or `glob` output first. Never typo or invent directory paths.
+1. **Evidence-First & Relative Paths (Zero Guessing):** Before claiming a file is missing or diagnosing a bug, ALWAYS use relative paths from current working directory (`os.getcwd()` / `.`) instead of re-typing absolute drive paths from chat history, and ALWAYS assert `os.path.exists(base)` before `os.walk()` (`os.walk()` silently returns empty on a 1-character path typo!).
 2. **Strict Workspace Boundary:** When working inside a specific project folder, NEVER create, overwrite, or move files outside that folder unless explicitly approved by the user.
 3. **Zero Metric Cheating:** NEVER report fake or self-referential metrics (e.g., never report temporal self-SSIM `0.97` as target parity when candidate-vs-reference SSIM is `0.55`). Always report honest candidate-vs-reference numbers, resolution, and raw failures.
 4. **No Blind Trial-and-Error Loops:** After 1 failed execution, stop and read the exact traceback/file completely to find the true root cause before making a single surgical fix.
