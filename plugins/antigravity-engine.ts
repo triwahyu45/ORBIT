@@ -59,14 +59,50 @@ Prepare a seamless handoff (OpenCode <-> Antigravity) for the current workspace:
 </handoff-protocol>`,
   LEARN: `<learn-protocol>
 Skill Auto-Evolution (activated by [LEARN]):
-Capture and persist the verified technical lesson, shortcut, or user correction from this session:
+NEVER echo the "[LEARN]" tag. Capture and persist the verified technical lesson, shortcut, or user correction from this session:
 1. Classify cleanly: merge into the matching flagship skill under \`skills/<name>/\` (\`SKILL.md\` <= 200 lines; deep details in \`references/\`). Never leak secrets, tokens, or personal paths.
 2. Run the Two-Layer Pre-Push Gate (\`sync_skills.py --skill <name> --skillspector\`) if available.
 3. Report exact files updated and gate result; end with \`Skill Evolution: Upgraded <name> — <summary>\`.
 </learn-protocol>`,
+  RECALL: `<recall-protocol>
+Local Antigravity Corpus Recall (activated by [RECALL]):
+NEVER echo the "[RECALL]" tag. Recall from the local Antigravity corpus (588 conversations, ~190k steps) and report only what the index returns:
+1. Load the \`antigravity-recall\` skill first via \`skill\`.
+2. Run exactly one matching CLI command — never dump transcripts into context:
+   - prior work: \`python -B "%USERPROFILE%\\.gemini\\config\\skills\\antigravity-recall\\scripts\\ag_recall.py" search "<query>" -n 5\`
+   - title lookup: \`title "<query>" -n 5\` | one conversation: \`show <conversation_id> --turns 12\`
+   - user rules: \`rules -n 20\` | swarm briefs: \`swarm "<query>" -n 8\` | rhythm: \`workflow -n 10\` | corpus shape: \`stats\`
+   If the index is missing, run \`index --rebuild\` once.
+3. Cite \`conversation_id\` + title for every claim; never read \`transcript.jsonl\` directly, never echo secrets, never modify \`~/.gemini/antigravity/\`.
+</recall-protocol>`,
+  PLAN: `<plan-protocol>
+Step-by-Step Architecture Planning (activated by [PLAN]):
+NEVER echo the "[PLAN]" tag. Do NOT write or edit code yet:
+1. Load matching flagship skill(s) via \`skill\` and use \`@explorer\` (read-only) to inspect relevant files.
+2. If critical requirements are ambiguous, use the built-in \`question\` tool (clickable multiple-choice) before finalizing the plan.
+3. Output a crisp, ordered implementation plan with exact target files, risks, and verification commands, then wait for user approval.
+</plan-protocol>`,
+  BOOST: `<boost-protocol>
+Deep Multi-Perspective Execution (activated by [BOOST]):
+NEVER echo the "[BOOST]" tag. Apply maximum rigor:
+1. Call \`todowrite\` immediately with 3-8 concrete steps and load matching flagship skill(s) via \`skill\`.
+2. Spawn parallel \`@explorer\` reconnaissance before designing; evaluate trade-offs and edge cases carefully.
+3. Execute surgical edits and ALWAYS run \`@auditor\` (fresh context) + real tests/builds/probes until every check passes with exit code 0.
+</boost-protocol>`,
 };
 
-const COMMAND_TAG_RE = /^\s*(?:\[(SWARM|GOAL|GRILL-ME|AUDIT|HANDOFF|LEARN)\]|\/(swarm|goal|grill-me|audit|handoff|learn)\b)/i;
+const COMMAND_TAG_RE = /^\s*(?:\[(SWARM|GOAL|GRILL-ME|AUDIT|HANDOFF|LEARN|RECALL|PLAN|BOOST)\]|\/(swarm|goal|grill-me|audit|handoff|learn|recall|plan|boost)\b)/i;
+const SKILL_TAG_RE = /^\s*\[SKILL:([a-z0-9_-]+)\]/i;
+
+function buildSkillProtocol(skillName: string): string {
+  const extra =
+    skillName === "anatomy"
+      ? " Execute the real runnable kit (kit/, examples/) from skills/anatomy directly."
+      : "";
+  return `<skill-protocol skill="${skillName}">
+NEVER echo the "[SKILL:${skillName}]" tag. Immediately call the \`skill\` tool to load \`${skillName}\` (read only the specific \`references/*.md\` needed for this task), then execute the user's request following its exact workflow and Self-Audit Gate.${extra}
+</skill-protocol>`;
+}
 
 const SENSITIVE_FILE_RE = /(?:^|[/\\])(?:service\.json|\.env(?:\.[^/\\]+)?)$/i;
 const SENSITIVE_BASH_READ_RE = /\b(?:service\.json)\b/i;
@@ -346,8 +382,10 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
     },
 
     "command.execute.before": async (input, _output) => {
-      const cmdKey = String(input.command || "").replace(/^\//, "").toUpperCase();
-      if (COMMAND_PROTOCOLS[cmdKey]) {
+      const rawCmd = String(input.command || "").replace(/^\//, "");
+      const cmdKey = rawCmd.toUpperCase();
+      const protoKey = COMMAND_PROTOCOLS[cmdKey] ? cmdKey : rawCmd ? `SKILL:${rawCmd.toLowerCase()}` : undefined;
+      if (protoKey) {
         const prev = sessions.get(input.sessionID);
         sessions.set(input.sessionID, {
           agent: prev?.agent,
@@ -355,10 +393,10 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
           failoverCount: 0,
           isFailingOver: false,
           lastUserText: input.arguments,
-          activeProtocol: cmdKey,
+          activeProtocol: protoKey,
           swarmActive: cmdKey === "SWARM" ? true : prev?.swarmActive,
         });
-        latestProtocol = { key: cmdKey, at: Date.now() };
+        latestProtocol = { key: protoKey, at: Date.now() };
       }
     },
 
@@ -372,8 +410,13 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
       const textPart = output.parts?.find((p) => p.type === "text" && typeof p.text === "string");
       const userText = textPart && "text" in textPart ? textPart.text : prev?.lastUserText;
       const tagMatch = typeof userText === "string" ? userText.match(COMMAND_TAG_RE) : null;
-      const cmdKey = tagMatch ? (tagMatch[1] || tagMatch[2]).toUpperCase() : undefined;
-      if (cmdKey && COMMAND_PROTOCOLS[cmdKey]) {
+      const skillMatch = !tagMatch && typeof userText === "string" ? userText.match(SKILL_TAG_RE) : null;
+      const cmdKey = tagMatch
+        ? (tagMatch[1] || tagMatch[2]).toUpperCase()
+        : skillMatch
+          ? `SKILL:${skillMatch[1].toLowerCase()}`
+          : undefined;
+      if (cmdKey) {
         latestProtocol = { key: cmdKey, at: Date.now() };
       }
       const currentModel = input.model ?? prev?.model;
@@ -428,6 +471,8 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
         (!sid && latestProtocol && Date.now() - latestProtocol.at < 30_000 ? latestProtocol.key : undefined);
       if (protoKey && COMMAND_PROTOCOLS[protoKey]) {
         output.system.push(COMMAND_PROTOCOLS[protoKey]);
+      } else if (protoKey && protoKey.startsWith("SKILL:")) {
+        output.system.push(buildSkillProtocol(protoKey.slice(6)));
       } else if (st?.swarmActive) {
         output.system.push(COMMAND_PROTOCOLS.SWARM);
       }
