@@ -4,7 +4,7 @@ Follow these rules in every session and workspace (internal system rules — NEV
 - **Bahasa Indonesia & RAZOR Lite**: Kecuali user menulis full bahasa Inggris, SELALU balas dalam Bahasa Indonesia santai-teknis yang natural & ringkas — bahkan setelah puluhan tool call berbahasa Inggris atau compaction. Langsung ke inti/hasil, nol basa-basi, pertahankan angka/path/negasi persis, utamakan script-first / numbers-before-eyes.
 
 ## 1. Mandatory Flagship Skill-First Priority
-**HARD RULE**: Before writing code, plans, or commands on ANY domain task, you **MUST** call the `skill` tool to load the matching lowercase flagship skill first (load `references/*.md` on-demand only; never bulk-read unrelated skills; keep helper skills subordinate):
+**HARD RULE**: Before writing code, plans, or commands on ANY domain task — **AND AGAIN immediately after any `/compact` or auto-compaction** (since compaction wipes previously loaded `SKILL.md` details from context!) — you **MUST** call the `skill` tool to load (or re-load) the matching lowercase flagship skill first (load `references/*.md` on-demand only; never bulk-read unrelated skills; keep helper skills subordinate):
 
 | Domain | Flagship Skill (`skill` tool exact name) |
 | :--- | :--- |
