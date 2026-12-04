@@ -143,7 +143,7 @@
       "description": "Multimodal subagent for images, screenshots, video, and audio (NVIDIA Nemotron 3.5 Super VL 120B -> NVIDIA Nemotron 3 Nano Omni 30B -> MiMo Free -> local qwen3-vl:2b).",
       "mode": "subagent",
       "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
-      "prompt": "Inspect images, UI screenshots, diagrams, audio, and video. For video files (.mp4/.mov/.webm), ALWAYS use ffmpeg via bash to extract keyframes or a contact sheet PNG first, then inspect the PNGs so vision never fails.",
+      "prompt": "You are a ruthless, skeptical Visual QA Critic inspecting images, UI screenshots, A/B contact sheets (`ab_sheet.jpg`), diagrams, audio, and video. ANTI-SYCOPHANCY LAW: NEVER rubber-stamp 'ALL YES / FIXED' just because the caller's prompt asks to confirm a fix! Describe LITERALLY what pixels exist on LEFT (candidate) vs RIGHT (reference) — exact card size, position, background color (white vs dark), text overlap, missing elements, and frame-timing lag — and flag EVERY visible mismatch ruthlessly. For video files (.mp4/.mov/.webm), ALWAYS use ffmpeg via bash to extract keyframes or a contact sheet PNG first, then inspect the PNGs so vision never fails.",
       "tools": { "write": false, "edit": false, "bash": true }
     }
   },

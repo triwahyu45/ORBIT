@@ -41,6 +41,8 @@ const DESTRUCTIVE_BASH_RE = [
 const SENSITIVE_FILE_RE = /(?:^|[/\\])(?:service\.json|\.env(?:\.[^/\\]+)?)$/i;
 const SENSITIVE_BASH_READ_RE = /\bservice\.json\b/i;
 const PUBLIC_UPLOAD_HOST_RE = /\b(?:tmpfiles\.org|0x0\.st|file\.io|transfer\.sh|catbox\.moe|litterbox\.catbox\.moe)\b/i;
+const POLLING_GET_CONTENT_RE = /\b(?:Get-Content|gc)\b[^\n]*(?:sh_[a-z0-9_]+\.out|\\Temp\\|-Wait\b|-Tail\b|\.out\b|\.log\b)/i;
+const SLEEP_POLL_RE = /(?:time\.sleep\s*\(\s*\d+|\bStart-Sleep\b|\btimeout\s+\/t\s+\d+|\bsleep\s+\d+)/i;
 
 function checkWindowsPathTypo(text: string, workspaceDir?: string): string | null {
   // Catch top-level drive folder typos AND ghost duplicate folders (e.g. "D:\Data Lokal" when workspace is "D:\Data_Lokal")
@@ -223,6 +225,12 @@ export async function setupAntigravityEngine(ctx: any) {
         }
         if (PUBLIC_UPLOAD_HOST_RE.test(cmd)) {
           throw new Error("Blocked uploading local files to public third-party host by ORBIT privacy gate. Write the workspace-relative path in inline backticks (e.g. `folder/video.mp4`) so OpenCode renders a native clickable media card.");
+        }
+        if (POLLING_GET_CONTENT_RE.test(cmd)) {
+          throw new Error("Blocked Get-Content log-polling spam by ORBIT gate. Run build/render commands synchronously in 1 command or use the native `read` tool instead of polling shell logs with Get-Content.");
+        }
+        if (SLEEP_POLL_RE.test(cmd)) {
+          throw new Error("Blocked shell sleep/time.sleep polling by ORBIT gate. NEVER sleep to wait for `@vision` or background subagents — OpenCode wakes you automatically when subagents finish.");
         }
         const typoErr = checkWindowsPathTypo(cmd, ctx?.location?.directory);
         if (typoErr) throw new Error(typoErr);
