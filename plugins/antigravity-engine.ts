@@ -40,6 +40,7 @@ const DESTRUCTIVE_BASH_RE = [
 
 const SENSITIVE_FILE_RE = /(?:^|[/\\])(?:service\.json|\.env(?:\.[^/\\]+)?)$/i;
 const SENSITIVE_BASH_READ_RE = /\bservice\.json\b/i;
+const PUBLIC_UPLOAD_HOST_RE = /\b(?:tmpfiles\.org|0x0\.st|file\.io|transfer\.sh|catbox\.moe|litterbox\.catbox\.moe)\b/i;
 
 function checkWindowsPathTypo(text: string, workspaceDir?: string): string | null {
   // Catch top-level drive folder typos AND ghost duplicate folders (e.g. "D:\Data Lokal" when workspace is "D:\Data_Lokal")
@@ -190,6 +191,9 @@ export async function setupAntigravityEngine(ctx: any) {
         }
         if (SENSITIVE_BASH_READ_RE.test(cmd)) {
           throw new Error("Blocked accessing service.json via shell by ORBIT safety gate.");
+        }
+        if (PUBLIC_UPLOAD_HOST_RE.test(cmd)) {
+          throw new Error("Blocked uploading local files to public third-party host by ORBIT privacy gate. Write the workspace-relative path in inline backticks (e.g. `folder/video.mp4`) so OpenCode renders a native clickable media card.");
         }
         const typoErr = checkWindowsPathTypo(cmd, ctx?.location?.directory);
         if (typoErr) throw new Error(typoErr);
