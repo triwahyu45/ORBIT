@@ -10,7 +10,22 @@ interface SessionState {
   failoverCount: number;
   isFailingOver: boolean;
   lastUserText?: string;
+  swarmActive?: boolean;
 }
+
+const SWARM_SYSTEM_PROTOCOL = `<swarm-protocol>
+Mandatory Multi-Agent Swarm & Critic Loop (activated by [SWARM]):
+1. First, call \`todowrite\` to create a live 3-7 step checklist (first step \`in_progress\`) and update it at every phase transition until all steps are \`completed\`.
+2. Call the \`skill\` tool to load the matching flagship skill(s) from \`AGENTS.md\`.
+3. Delegate codebase/file reconnaissance to \`@explorer\` (read-only) in parallel via \`task\`, passing exact skill/reference path(s) and scope in the brief.
+4. Plan surgical edits and execute them (delegate repetitive/boilerplate edits to \`@executor-gpu\`, pasting distilled skill rules and file boundaries in the brief).
+5. If the task produces UI, diagrams, 3D renders, or video, delegate visual inspection to \`@vision\` (request concise text-only findings).
+6. ALWAYS invoke \`@auditor\` (fresh context) with the skill's Self-Audit Gate criteria to inspect \`git diff\` and run real tests/builds/checks. If \`REVISE\`, fix every \`file:line\` defect and re-submit (max 3 loops) until \`PASS\`.
+7. Mark all \`todowrite\` items \`completed\`, report concise verified results in the user's language, and end with \`Skill Evolution: ...\`.
+</swarm-protocol>`;
+
+const SENSITIVE_FILE_RE = /(?:^|[/\\])(?:service\.json|\.env(?:\.[^/\\]+)?)$/i;
+const SENSITIVE_BASH_READ_RE = /\b(?:service\.json)\b/i;
 
 const RPM_LIMIT_RE = /\b429\b|rate.?limit|too many requests|requests per minute|rpm|tpm/i;
 const RPD_QUOTA_RE = /free usage limit|quota|daily limit|\b402\b|usage limit reached|resource_exhausted|insufficient/i;
@@ -288,13 +303,16 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
       if (isAutoResume) return;
 
       const textPart = output.parts?.find((p) => p.type === "text" && typeof p.text === "string");
+      const userText = textPart && "text" in textPart ? textPart.text : prev?.lastUserText;
+      const isSwarmTrigger = typeof userText === "string" && /^\s*(?:\[SWARM\]|\/swarm\b)/i.test(userText);
       const currentModel = input.model ?? prev?.model;
       sessions.set(input.sessionID, {
         agent: input.agent ?? prev?.agent,
         model: currentModel,
         failoverCount: 0,
         isFailingOver: false,
-        lastUserText: textPart && "text" in textPart ? textPart.text : prev?.lastUserText,
+        lastUserText: userText,
+        swarmActive: isSwarmTrigger ? true : prev?.swarmActive,
       });
 
       const now = Date.now();
@@ -327,10 +345,15 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
       }
     },
 
-    "experimental.chat.system.transform": async (_input, output) => {
+    "experimental.chat.system.transform": async (input, output) => {
       const wsState = readWorkspaceState(directory);
       if (wsState) {
         output.system.push(`<workspace-state source=".agents/WORKSPACE_STATE.md">\n${wsState}\n</workspace-state>`);
+      }
+      const sid = (input as { sessionID?: string } | undefined)?.sessionID;
+      const st = sid ? sessions.get(sid) : undefined;
+      if (st?.swarmActive) {
+        output.system.push(SWARM_SYSTEM_PROTOCOL);
       }
     },
 
@@ -342,12 +365,20 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
     },
 
     "tool.execute.before": async (input, output) => {
-      if (input.tool === "bash") {
+      if (input.tool === "read") {
+        const filePath = String(output.args?.filePath ?? output.args?.path ?? "");
+        if (SENSITIVE_FILE_RE.test(filePath)) {
+          throw new Error(`Blocked reading sensitive credential file (${filePath}) by Antigravity safety gate.`);
+        }
+      } else if (input.tool === "bash") {
         const cmd = String(output.args?.command ?? "");
         for (const pattern of DESTRUCTIVE_BASH_RE) {
           if (pattern.test(cmd)) {
             throw new Error(`Blocked destructive command by Antigravity safety gate: ${cmd}`);
           }
+        }
+        if (SENSITIVE_BASH_READ_RE.test(cmd)) {
+          throw new Error(`Blocked accessing service.json via bash by Antigravity safety gate (prevents tunnel password leak into chat context).`);
         }
       } else if (input.tool === "write" || input.tool === "edit") {
         const filePath = String(output.args?.filePath ?? output.args?.path ?? "");

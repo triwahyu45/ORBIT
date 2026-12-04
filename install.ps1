@@ -11,6 +11,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 New-Item -ItemType Directory -Force -Path $TargetDir | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "plugins") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "modelfiles") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "commands") | Out-Null
 
 # Backup existing config if present
 $ExistingConfig = Join-Path $TargetDir "opencode.json"
@@ -25,6 +26,7 @@ Copy-Item (Join-Path $ScriptDir "AGENTS.md") $TargetDir -Force
 Copy-Item (Join-Path $ScriptDir "package.json") $TargetDir -Force
 Copy-Item (Join-Path $ScriptDir "plugins\antigravity-engine.ts") (Join-Path $TargetDir "plugins\antigravity-engine.ts") -Force
 Copy-Item (Join-Path $ScriptDir "modelfiles\*") (Join-Path $TargetDir "modelfiles") -Force
+Copy-Item (Join-Path $ScriptDir "commands\*") (Join-Path $TargetDir "commands") -Force
 
 if (Get-Command npm -ErrorAction SilentlyContinue) {
     Push-Location $TargetDir

@@ -4,7 +4,7 @@ set -euo pipefail
 TARGET_DIR="${HOME}/.config/opencode"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-mkdir -p "${TARGET_DIR}/plugins" "${TARGET_DIR}/modelfiles"
+mkdir -p "${TARGET_DIR}/plugins" "${TARGET_DIR}/modelfiles" "${TARGET_DIR}/commands"
 
 if [ -f "${TARGET_DIR}/opencode.json" ]; then
   STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -17,6 +17,7 @@ cp "${SCRIPT_DIR}/AGENTS.md" "${TARGET_DIR}/AGENTS.md"
 cp "${SCRIPT_DIR}/package.json" "${TARGET_DIR}/package.json"
 cp "${SCRIPT_DIR}/plugins/antigravity-engine.ts" "${TARGET_DIR}/plugins/antigravity-engine.ts"
 cp "${SCRIPT_DIR}/modelfiles/"* "${TARGET_DIR}/modelfiles/"
+cp "${SCRIPT_DIR}/commands/"* "${TARGET_DIR}/commands/"
 
 if command -v npm >/dev/null 2>&1; then
   (cd "${TARGET_DIR}" && npm install --no-audit --no-fund)

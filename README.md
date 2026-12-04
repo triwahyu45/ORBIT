@@ -24,7 +24,8 @@ ORBIT brings the Google Antigravity workflow into [OpenCode](https://opencode.ai
 - **Auto-Compaction on Cloud → Local**: Runs `session.summarize()` before dropping to local Ollama so context fits cleanly inside 32K/8K local windows.
 - **Live Checklist (`todowrite`)**: Registers a flexible `todowrite` custom tool accepting both `steps` and `todos` schemas.
 - **Workspace Continuity**: Injects `<workspace>/.agents/WORKSPACE_STATE.md` into system context on Turn-1 and preserves it across compactions.
-- **Safety Gates**: Blocks destructive `bash` commands and prevents accidental secret leaks (`ghp_`, `AIza`, `nvapi-`, `sk_user_`) into `SKILL.md` or `references/` files.
+- **Clean `/swarm` Command (`commands/swarm.md`)**: Keeps the user chat bubble to a single clean line (`[SWARM] <task>`) while injecting the full 7-step multi-agent Maker-vs-Checker protocol invisibly into the system layer (`experimental.chat.system.transform`).
+- **Safety Gates**: Blocks destructive `bash` commands, blocks reading `service.json`/`.env` credentials into chat context, and prevents accidental secret leaks (`ghp_`, `AIza`, `nvapi-`, `sk_user_`) into `SKILL.md` or `references/` files.
 
 ## Quick Install
 
