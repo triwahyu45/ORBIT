@@ -4,12 +4,48 @@
  * Connects OpenCode agents directly to the ORBIT Virtual Office & Swarm Graph UI.
  */
 import readline from "node:readline";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { SwarmBoardStore } from "./board-store.mjs";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SERVER_SCRIPT = path.join(__dirname, "server.mjs");
 const HUB_URL = process.env.ORBIT_SWARM_URL || "http://127.0.0.1:4790";
+const DEFAULT_SESSION = path.basename(process.cwd() || "default").replace(/[^a-zA-Z0-9._-]/g, "-") || "default";
 const fallbackStore = new SwarmBoardStore();
 
-async function callHub(endpoint, method = "POST", body = null) {
+async function isHubAlive() {
+  try {
+    const r = await fetch(`${HUB_URL}/api/health`, { signal: AbortSignal.timeout(800) });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureHeadlessHub() {
+  if (await isHubAlive()) return true;
+  try {
+    const child = spawn(process.execPath, [SERVER_SCRIPT], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env: { ...process.env, ORBIT_SWARM_HEADLESS: "1" },
+    });
+    child.unref();
+    for (let i = 0; i < 12; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      if (await isHubAlive()) return true;
+    }
+  } catch {
+    // Fallback to shared state file if spawn fails
+  }
+  return false;
+}
+
+async function callHub(endpoint, method = "POST", body = null, autoStart = false) {
+  if (autoStart) await ensureHeadlessHub();
   try {
     const res = await fetch(`${HUB_URL}${endpoint}`, {
       method,
@@ -19,7 +55,7 @@ async function callHub(endpoint, method = "POST", body = null) {
     });
     if (res.ok) return await res.json();
   } catch {
-    // Hub not running yet — fallback cleanly to shared state file
+    // Hub not running — fallback cleanly
   }
   return null;
 }
@@ -27,13 +63,14 @@ async function callHub(endpoint, method = "POST", body = null) {
 const TOOLS = [
   {
     name: "swarm_init",
-    description: "Initialize or rename the ORBIT Virtual Office swarm mission and goal.",
+    description: "Initialize a session-scoped ORBIT Virtual Office swarm mission and auto-start the headless Virtual Office UI (0 CMD window) on demand.",
     inputSchema: {
       type: "object",
       properties: {
+        sessionId: { type: "string", description: "Optional session/project ID to isolate context (defaults to active workspace folder name)" },
         title: { type: "string", description: "Short mission title (4-8 words)" },
         goal: { type: "string", description: "One-line mission goal" },
-        reset: { type: "boolean", description: "Reset previous messages & roster (default false)" },
+        reset: { type: "boolean", description: "Reset previous messages & roster for this session (default false)" },
       },
       required: ["title"],
     },
@@ -91,6 +128,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        sessionId: { type: "string" },
         name: { type: "string" },
         state: { type: "string", enum: ["idle", "walking", "working", "waiting", "done", "blocked"] },
         zone: { type: "string", enum: ["hq", "research", "dev", "vision", "audit", "meeting", "coffee"] },
@@ -100,32 +138,40 @@ const TOOLS = [
       required: ["name"],
     },
   },
+  {
+    name: "swarm_stop",
+    description: "Shut down the headless ORBIT Virtual Office server when a swarm session is completely done and no longer needed.",
+    inputSchema: { type: "object", properties: {} },
+  },
 ];
 
 async function executeTool(name, args = {}) {
+  const scoped = { sessionId: args.sessionId || DEFAULT_SESSION, ...args };
   switch (name) {
     case "swarm_init": {
-      const r = (await callHub("/api/swarm/init", "POST", args)) || fallbackStore.initSwarm(args);
-      return JSON.stringify({ ok: true, ui: HUB_URL, title: r.title, goal: r.goal, head: r.seq }, null, 2);
+      const r = (await callHub("/api/swarm/init", "POST", scoped, true)) || fallbackStore.initSwarm(scoped);
+      return JSON.stringify({ ok: true, ui: HUB_URL, sessionId: scoped.sessionId, title: r.title, goal: r.goal, head: r.seq }, null, 2);
     }
     case "swarm_add_worker": {
-      const r = (await callHub("/api/swarm/worker", "POST", args)) || fallbackStore.addWorker(args);
-      return JSON.stringify({ ok: true, agent: r, ui: HUB_URL }, null, 2);
+      const r = (await callHub("/api/swarm/worker", "POST", scoped, true)) || fallbackStore.addWorker(scoped);
+      return JSON.stringify({ ok: true, sessionId: scoped.sessionId, agent: r, ui: HUB_URL }, null, 2);
     }
     case "swarm_post": {
-      const r = (await callHub("/api/board/post", "POST", args)) || fallbackStore.postMessage(args);
-      return JSON.stringify({ ok: true, message: r, ui: HUB_URL }, null, 2);
+      const r = (await callHub("/api/board/post", "POST", scoped, true)) || fallbackStore.postMessage(scoped);
+      return JSON.stringify({ ok: true, sessionId: scoped.sessionId, message: r, ui: HUB_URL }, null, 2);
     }
     case "swarm_read_board": {
-      const qs = `?since=${Number(args.since || 0)}&limit=${Number(args.limit || 20)}`;
-      const r = (await callHub(`/api/board/messages${qs}`, "GET")) || fallbackStore.readBoard(args);
+      const qs = `?sessionId=${encodeURIComponent(scoped.sessionId)}&since=${Number(args.since || 0)}&limit=${Number(args.limit || 20)}`;
+      const r = (await callHub(`/api/board/messages${qs}`, "GET", null, false)) || fallbackStore.readBoard(scoped);
       return JSON.stringify(r, null, 2);
     }
     case "swarm_status": {
-      const r = (await callHub("/api/state", "GET")) || fallbackStore.snapshot();
+      const qs = `?sessionId=${encodeURIComponent(scoped.sessionId)}`;
+      const r = (await callHub(`/api/state${qs}`, "GET", null, false)) || fallbackStore.snapshot(scoped.sessionId);
       return JSON.stringify(
         {
           ui: HUB_URL,
+          sessionId: r.sessionId || scoped.sessionId,
           title: r.title,
           goal: r.goal,
           head: r.seq,
@@ -143,8 +189,12 @@ async function executeTool(name, args = {}) {
       );
     }
     case "swarm_update_agent": {
-      const r = (await callHub("/api/swarm/agent", "POST", args)) || fallbackStore.updateAgent(args);
-      return JSON.stringify({ ok: true, agent: r }, null, 2);
+      const r = (await callHub("/api/swarm/agent", "POST", scoped, true)) || fallbackStore.updateAgent(scoped);
+      return JSON.stringify({ ok: true, sessionId: scoped.sessionId, agent: r }, null, 2);
+    }
+    case "swarm_stop": {
+      const r = await callHub("/api/shutdown", "POST", {}, false);
+      return JSON.stringify({ ok: true, stopped: Boolean(r) }, null, 2);
     }
     default:
       throw new Error(`Unknown tool: ${name}`);

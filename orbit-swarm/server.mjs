@@ -13,11 +13,27 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
 const PORT = Number(process.env.ORBIT_SWARM_PORT || 4790);
 const HOST = process.env.ORBIT_SWARM_HOST || "0.0.0.0";
+const IDLE_SHUTDOWN_MS = Number(process.env.ORBIT_IDLE_SHUTDOWN_MS || 15 * 60 * 1000);
 
 const store = new SwarmBoardStore();
 const sseClients = new Set();
+let lastActivityAt = Date.now();
+
+function touchActivity() {
+  lastActivityAt = Date.now();
+}
+
+// Auto-shutdown cleanly when idle (15m default) and no browser tab is watching
+const idleTimer = setInterval(() => {
+  if (sseClients.size === 0 && Date.now() - lastActivityAt > IDLE_SHUTDOWN_MS) {
+    clearInterval(idleTimer);
+    server.close(() => process.exit(0));
+  }
+}, 60 * 1000);
+idleTimer.unref();
 
 store.on("change", (evt) => {
+  touchActivity();
   const frame = `data: ${JSON.stringify(evt)}\n\n`;
   for (const res of sseClients) {
     try {
@@ -188,6 +204,29 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
+    touchActivity();
+
+    if (url.pathname === "/api/health" && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ ok: true, headless: process.env.ORBIT_SWARM_HEADLESS === "1", viewers: sseClients.size, activeSessionId: store.activeSessionId }));
+    }
+
+    if (url.pathname === "/api/shutdown" && req.method === "POST") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, shuttingDown: true }));
+      setTimeout(() => server.close(() => process.exit(0)), 120);
+      return;
+    }
+
+    if (url.pathname === "/api/sessions/select" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      if (body.sessionId) store.useSession(body.sessionId);
+      const snap = store.snapshot();
+      store.emitUpdate("session", { sessionId: store.activeSessionId });
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify(snap));
+    }
+
     if (url.pathname === "/api/events" && req.method === "GET") {
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
@@ -201,11 +240,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/state" && req.method === "GET") {
+      const sid = url.searchParams.get("sessionId") || undefined;
       res.writeHead(200, { "Content-Type": "application/json" });
-      return res.end(JSON.stringify(store.snapshot()));
+      return res.end(JSON.stringify(store.snapshot(sid)));
     }
 
     if (url.pathname === "/api/board/messages" && req.method === "GET") {
+      const sid = url.searchParams.get("sessionId");
+      if (sid) store.useSession(sid);
       const since = Number(url.searchParams.get("since") || 0);
       const limit = Number(url.searchParams.get("limit") || 25);
       const channel = url.searchParams.get("channel") || "";

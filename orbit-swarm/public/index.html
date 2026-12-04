@@ -386,6 +386,7 @@
       </div>
     </div>
     <div class="controls">
+      <select id="sessionSelect" class="btn" title="Switch Swarm Session" style="max-width:160px;display:none"></select>
       <div class="live-pill"><span class="live-dot"></span><span class="txt" id="connText">LIVE</span></div>
       <div class="seg" id="viewTabs">
         <button data-view="office" class="active">Office</button>
@@ -523,6 +524,16 @@
   function renderSidebar() {
     document.getElementById("missionTitle").textContent = snapshot.title || "ORBIT Virtual Office";
     document.getElementById("missionGoal").textContent = snapshot.goal || "";
+    const sessEl = document.getElementById("sessionSelect");
+    const sessList = snapshot.sessions || [];
+    if (sessList.length > 1) {
+      sessEl.style.display = "inline-block";
+      sessEl.innerHTML = sessList
+        .map((s) => `<option value="${escapeHtml(s.sessionId)}" ${s.sessionId === snapshot.activeSessionId ? "selected" : ""}>${escapeHtml(s.sessionId)} (#${s.seq})</option>`)
+        .join("");
+    } else {
+      sessEl.style.display = "none";
+    }
     document.getElementById("agentCount").textContent = String(snapshot.agents.length);
     document.getElementById("msgCount").textContent = `#${snapshot.seq || 0}`;
 
@@ -954,6 +965,17 @@
         oP.style.display = "block";
         gP.style.display = "none";
       }
+    });
+  });
+
+  // Session Switcher
+  document.getElementById("sessionSelect").addEventListener("change", async (e) => {
+    seenEdgeIds = new Set();
+    simPos.clear();
+    await fetch("/api/sessions/select", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: e.target.value }),
     });
   });
 

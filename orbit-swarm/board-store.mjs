@@ -96,24 +96,64 @@ function sanitize(str, max = 400) {
 export class SwarmBoardStore extends EventEmitter {
   constructor() {
     super();
-    this.state = {
-      title: "ORBIT Virtual Office",
-      goal: "Multi-agent Antigravity workflow inside OpenCode",
+    this.sessions = new Map();
+    this.activeSessionId = "default";
+    this.state = this._createSession("default", "ORBIT Virtual Office", "Multi-agent Antigravity workflow inside OpenCode");
+    this.sessions.set("default", this.state);
+    this.load();
+  }
+
+  _createSession(sessionId, title, goal) {
+    return {
+      sessionId,
+      title: sanitize(title || sessionId, 120),
+      goal: sanitize(goal || "Multi-agent Antigravity workflow inside OpenCode", 280),
       seq: 0,
       updatedAt: Date.now(),
       agents: structuredClone(DEFAULT_AGENTS),
       messages: [],
       edges: [],
     };
-    this.load();
+  }
+
+  useSession(sessionId) {
+    const sid = sanitize(sessionId || this.activeSessionId || "default", 64).replace(/[^a-zA-Z0-9._-]/g, "-") || "default";
+    if (!this.sessions.has(sid)) {
+      this.sessions.set(sid, this._createSession(sid, sid, ""));
+    }
+    this.activeSessionId = sid;
+    this.state = this.sessions.get(sid);
+    return this.state;
+  }
+
+  listSessions() {
+    return Array.from(this.sessions.values())
+      .map((s) => ({
+        sessionId: s.sessionId,
+        title: s.title,
+        seq: s.seq,
+        updatedAt: s.updatedAt,
+        activeCount: s.agents.filter((a) => a.state === "working").length,
+      }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   load() {
     try {
       if (fs.existsSync(STATE_FILE)) {
         const parsed = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
-        if (parsed && Array.isArray(parsed.agents)) {
-          this.state = { ...this.state, ...parsed };
+        if (parsed && parsed.sessions && typeof parsed.sessions === "object") {
+          this.sessions.clear();
+          for (const [k, v] of Object.entries(parsed.sessions)) {
+            if (v && Array.isArray(v.agents)) this.sessions.set(k, { sessionId: k, ...v });
+          }
+          const aid = parsed.activeSessionId && this.sessions.has(parsed.activeSessionId)
+            ? parsed.activeSessionId
+            : this.sessions.keys().next().value || "default";
+          this.useSession(aid);
+        } else if (parsed && Array.isArray(parsed.agents)) {
+          this.state = { sessionId: "default", ...this.state, ...parsed };
+          this.sessions.set("default", this.state);
         }
       }
     } catch {
@@ -125,25 +165,33 @@ export class SwarmBoardStore extends EventEmitter {
     try {
       fs.mkdirSync(STATE_DIR, { recursive: true });
       this.state.updatedAt = Date.now();
-      fs.writeFileSync(STATE_FILE, JSON.stringify(this.state, null, 2), "utf8");
+      const dump = {
+        activeSessionId: this.activeSessionId,
+        sessions: Object.fromEntries(this.sessions.entries()),
+      };
+      fs.writeFileSync(STATE_FILE, JSON.stringify(dump, null, 2), "utf8");
     } catch {
       // Non-fatal
     }
   }
 
-  snapshot() {
+  snapshot(sessionId) {
+    const s = sessionId && this.sessions.has(sessionId) ? this.sessions.get(sessionId) : this.state;
     return {
-      ...this.state,
+      ...s,
+      activeSessionId: this.activeSessionId,
+      sessions: this.listSessions(),
       zones: ZONES,
     };
   }
 
   emitUpdate(kind, payload) {
     this.save();
-    this.emit("change", { kind, payload, snapshot: this.snapshot(), ts: Date.now() });
+    this.emit("change", { kind, sessionId: this.activeSessionId, payload, snapshot: this.snapshot(), ts: Date.now() });
   }
 
-  initSwarm({ title, goal, reset = false }) {
+  initSwarm({ sessionId, title, goal, reset = false }) {
+    if (sessionId) this.useSession(sessionId);
     if (reset) {
       this.state.seq = 0;
       this.state.messages = [];
@@ -164,7 +212,8 @@ export class SwarmBoardStore extends EventEmitter {
     return this.snapshot();
   }
 
-  addWorker({ name, role = "Specialist", model = "nvidia/nemotron-3-ultra-550b", zone = "dev", task = "", bubble = "" }) {
+  addWorker({ sessionId, name, role = "Specialist", model = "nvidia/nemotron-3-ultra-550b", zone = "dev", task = "", bubble = "" }) {
+    if (sessionId) this.useSession(sessionId);
     const cleanName = sanitize(name, 32).toLowerCase().replace(/[^a-z0-9_-]/g, "-") || `worker-${this.state.agents.length}`;
     const validZone = ZONES[zone] ? zone : "dev";
     let existing = this.state.agents.find((a) => a.name === cleanName);
@@ -198,7 +247,8 @@ export class SwarmBoardStore extends EventEmitter {
     return existing;
   }
 
-  updateAgent({ name, state, zone, task, bubble, model }) {
+  updateAgent({ sessionId, name, state, zone, task, bubble, model }) {
+    if (sessionId) this.useSession(sessionId);
     const targetName = sanitize(name, 32).toLowerCase();
     let agent = this.state.agents.find((a) => a.name === targetName);
     if (!agent) {
@@ -218,7 +268,8 @@ export class SwarmBoardStore extends EventEmitter {
     return agent;
   }
 
-  postMessage({ from = "coordinator", to = "", text = "", channel = "main", summary = "" }) {
+  postMessage({ sessionId, from = "coordinator", to = "", text = "", channel = "main", summary = "" }) {
+    if (sessionId) this.useSession(sessionId);
     const sender = sanitize(from, 32).toLowerCase() || "coordinator";
     const body = sanitize(text, 1200);
     const mentions = [];
