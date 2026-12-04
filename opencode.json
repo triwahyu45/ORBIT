@@ -12,9 +12,9 @@
         "baseURL": "https://integrate.api.nvidia.com/v1",
         "apiKey": "{env:NVIDIA_API_KEY}",
         "reasoningEffort": "high",
-        "timeout": 300000,
-        "chunkTimeout": 180000,
-        "headerTimeout": 120000
+        "timeout": 600000,
+        "chunkTimeout": 240000,
+        "headerTimeout": 180000
       },
       "models": {
         "nvidia/nemotron-3-ultra-550b-a55b": {
