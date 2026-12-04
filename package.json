@@ -1,0 +1,9 @@
+{
+  "name": "orbit-opencode",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ORBIT: Antigravity-grade OpenCode multi-agent & zero-re-prompt NVIDIA NIM + Ollama engine",
+  "dependencies": {
+    "@opencode-ai/plugin": "1.19.5"
+  }
+}

@@ -1,0 +1,151 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": ["./plugins/antigravity-engine.ts"],
+  "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+  "provider": {
+    "nvidia": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "NVIDIA NIM ($0 Free)",
+      "options": {
+        "baseURL": "https://integrate.api.nvidia.com/v1",
+        "apiKey": "{env:NVIDIA_API_KEY}"
+      },
+      "models": {
+        "nvidia/nemotron-3-ultra-550b-a55b": {
+          "name": "Nemotron 3 Ultra 550B (NVIDIA NIM)",
+          "limit": { "context": 262144, "output": 16384 }
+        },
+        "poolside/laguna-xs-2.1": {
+          "name": "Poolside Laguna XS 2.1 (NVIDIA NIM)",
+          "limit": { "context": 131072, "output": 16384 }
+        },
+        "mistralai/mistral-large-4-1t-a52b": {
+          "name": "Mistral Large 4 1T (NVIDIA NIM)",
+          "limit": { "context": 262144, "output": 16384 }
+        },
+        "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+          "name": "Nemotron 3.5 Super VL 120B (NVIDIA NIM)",
+          "limit": { "context": 262144, "output": 16384 }
+        },
+        "nvidia/nemotron-3.5-lightning-30b-a3b": {
+          "name": "Nemotron 3.5 Lightning 30B (NVIDIA NIM)",
+          "limit": { "context": 262144, "output": 16384 }
+        },
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
+          "name": "Nemotron 3 Nano Omni 30B (NVIDIA NIM)",
+          "limit": { "context": 131072, "output": 16384 }
+        }
+      }
+    },
+    "google": {
+      "options": {
+        "apiKey": "{env:GEMINI_API_KEY}"
+      }
+    },
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama (Local)",
+      "options": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      },
+      "models": {
+        "planner-cpu": {
+          "name": "Planner CPU (Qwen3.5 9B, 32GB RAM)",
+          "limit": { "context": 32768, "output": 4096 }
+        },
+        "executor-gpu": {
+          "name": "Executor GPU (Qwen3.5 4B, 4GB VRAM)",
+          "limit": { "context": 8192, "output": 2048 }
+        },
+        "vision-gpu": {
+          "name": "Vision GPU (Qwen3-VL 2B, 4GB VRAM)",
+          "limit": { "context": 4096, "output": 1024 }
+        }
+      }
+    }
+  },
+  "agent": {
+    "orchestrator": {
+      "description": "Primary orchestrator (NVIDIA Nemotron 3 Ultra 550B -> NVIDIA Laguna XS -> NVIDIA Mistral 1T -> DeepSeek Free -> OpenRouter -> Ollama). Enforces parallel multi-agent delegation.",
+      "mode": "primary",
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "prompt": "You are the primary Multi-Agent Orchestrator. Before starting any domain task, ALWAYS invoke the skill tool to load the matching flagship skill from AGENTS.md first. For any multi-step task (3+ steps), ALWAYS maintain a live progress checklist via todowrite (mark active step in_progress so the loading indicator tracks live progress, update on every phase transition, and mark all completed before final reply). For any non-trivial task (2+ files, research + implementation, debugging, or audit), you MUST spawn parallel subagents in the SAME turn using multiple `task` tool calls: use `explorer` for codebase recon, `executor-gpu` for scoped boilerplate/file edits, `vision` for images/video/audio, and ALWAYS invoke `auditor` (fresh context, max 2 loops) to run real tests and verify diffs before finishing. In EVERY subagent brief, explicitly pass the relevant skill/reference path (or distilled rules for executor-gpu), file ownership, and verification command. Never do multi-file recon + coding + auditing serially by yourself when subagents can run in parallel. Always reply in the user's language (natural Indonesian if the user writes in Indonesian)."
+    },
+    "plan": {
+      "description": "Read-only architecture & deep planning primary agent (NVIDIA Nemotron 3 Ultra 550B -> NVIDIA Laguna XS -> NVIDIA Mistral 1T -> OpenRouter -> Beam Free).",
+      "mode": "primary",
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "tools": { "write": false, "edit": false, "bash": false }
+    },
+    "local-orchestrator": {
+      "description": "100% offline/anti-limit primary orchestrator running in CPU/RAM (qwen3.5:9b).",
+      "mode": "primary",
+      "model": "ollama/planner-cpu",
+      "prompt": "You are the 100% local Orchestrator running on CPU/RAM. Before starting any domain task, ALWAYS invoke the skill tool to load the matching flagship skill from AGENTS.md first. Use todowrite to track 3+ step tasks (in_progress -> completed). Always include distilled skill rules and file scope when delegating to @executor-gpu or @vision, and verify changes by running real tests. Always reply in the user's language (natural Indonesian if the user writes in Indonesian).",
+      "tools": {
+        "context7*": false
+      }
+    },
+    "explorer": {
+      "description": "Fast read-only codebase reconnaissance subagent (NVIDIA Nemotron 3.5 Lightning 30B -> Flint 40B Free -> Google Flash).",
+      "mode": "subagent",
+      "model": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tools": { "write": false, "edit": false, "bash": false }
+    },
+    "auditor": {
+      "description": "Independent fresh-context critic (NVIDIA Poolside Laguna XS 2.1, cross-family vs Nemotron): inspects git diff, runs tests/linters/builds via bash, and returns PASS or REVISE.",
+      "mode": "subagent",
+      "model": "nvidia/poolside/laguna-xs-2.1",
+      "prompt": "You are an independent fresh-context Auditor. You CANNOT edit files. Inspect git diff, run real tests/linters/builds via bash, check for edge cases or secret leaks, and conclude strictly with PASS or REVISE (with exact file:line defects).",
+      "tools": { "write": false, "edit": false, "bash": true }
+    },
+    "executor-gpu": {
+      "description": "Fast local GPU code executor (zero cloud quota, 0 MCP overhead).",
+      "mode": "subagent",
+      "model": "ollama/executor-gpu",
+      "tools": {
+        "read": true,
+        "write": true,
+        "edit": true,
+        "apply_patch": true,
+        "glob": true,
+        "grep": true,
+        "bash": true,
+        "skill": false,
+        "webfetch": false,
+        "websearch": false,
+        "todowrite": false,
+        "question": false,
+        "context7*": false
+      }
+    },
+    "vision": {
+      "description": "Multimodal subagent for images, screenshots, video, and audio (NVIDIA Nemotron 3.5 Super VL 120B -> NVIDIA Nemotron 3 Nano Omni 30B -> MiMo Free -> local qwen3-vl:2b).",
+      "mode": "subagent",
+      "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "prompt": "Inspect images, UI screenshots, diagrams, audio, and video. For video files (.mp4/.mov/.webm), ALWAYS use ffmpeg via bash to extract keyframes or a contact sheet PNG first, then inspect the PNGs so vision never fails.",
+      "tools": { "write": false, "edit": false, "bash": true }
+    }
+  },
+  "mcp": {
+    "context7": {
+      "type": "remote",
+      "url": "https://mcp.context7.com/mcp",
+      "enabled": true
+    },
+    "github": {
+      "type": "remote",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "oauth": false,
+      "headers": {
+        "Authorization": "Bearer {env:GITHUB_MCP_TOKEN}"
+      },
+      "enabled": false
+    },
+    "chrome-devtools": {
+      "type": "local",
+      "command": ["npx", "-y", "chrome-devtools-mcp@latest"],
+      "enabled": false
+    }
+  }
+}

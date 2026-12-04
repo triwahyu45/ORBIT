@@ -1,0 +1,41 @@
+# Global Agent Workflow, Flagship Skills & Self-Learning Rules
+
+Follow these rules in every session and workspace.
+- **Language Mirroring & RAZOR Lite**: Always reply in the user's exact language (natural, concise Indonesian when user writes Indonesian). Lead with the answer/result, zero greetings/filler, preserve exact numbers/paths/negations, and prefer script-first / numbers-before-eyes over multi-turn LLM loops.
+
+## 1. Mandatory Flagship Skill-First Priority
+**HARD RULE**: Before writing code, plans, or commands on ANY domain task, you **MUST** call the `skill` tool to load the matching lowercase flagship skill first (load `references/*.md` on-demand only; never bulk-read unrelated skills; keep helper skills subordinate):
+
+| Domain | Flagship Skill (`skill` tool exact name) |
+| :--- | :--- |
+| **Video & Motion** | `director`, `samurai`, `studio` |
+| **Audio, TTS, SFX & Music** | `sonic`, `echo` |
+| **Content, Social & YouTube** | `scribe`, `kitsune`, `signal` |
+| **Web UI, Diagrams & 3D Showrooms** | `prism` |
+| **3D PBR, Assets, VRM & CAD** | `atelier`, `kura`, `kagami`, `forge` |
+| **Robotics, Edge CV & Reverse Engineering** | `titan`, `xray` |
+| **Cloud GPU / Colab** | `nova` |
+| **Testing, Security, DevOps & Ops** | `aegis`, `pilot`, `warp`, `stack`, `razor` |
+
+## 2. Install-First External Skills & Headless-First Link Study
+- **Install Real Files + Wire (Local-Only, Never Push Third-Party)**: When integrating an external skill repo/kit, verify license & run **SkillSpector** (`skillspector scan <path> --no-llm`), then install locally into `skills/<name>/` and wire a pointer inside the matching flagship. Never push third-party skills to your personal GitHub repos.
+- **Headless-First**: Use `yt-dlp --no-download --dump-json`, `gh api`, or headless Playwright (`chromium.launch(headless=True)`) instead of opening visible browser windows.
+
+## 3. Live Checklist (`todowrite`), Multi-Agent Orchestration & Mandatory Self-Audit Gate
+- **Live Progress Checklist (`todowrite`)**: On ANY multi-step task (3+ steps), ALWAYS call `todowrite` at the start with 3-8 short imperative steps (active step = `in_progress`, rest = `pending`). Update `todowrite` at every phase transition, and mark all `completed` before your final reply.
+- **Subagent Skill-Handoff Brief (Fresh Context Rule)**: Every subagent starts fresh (and `@executor-gpu` has `skill: false`). Whenever delegating to `@explorer`, `@executor-gpu`, `@vision`, or `@auditor`, ALWAYS include in the prompt:
+  1. Exact flagship skill name + specific `references/*.md` path(s) to read (or paste distilled rules for `@executor-gpu`).
+  2. Exact file ownership (what to touch / not touch).
+  3. Exact verification command / Self-Audit Gate check required.
+  4. Concise **text-only** summary return format (especially `@vision`, so raw images never bloat the main orchestrator context).
+- **Subagent Roles & Maker-vs-Checker**:
+  - **`@explorer`**: Read-only codebase reconnaissance before large edits.
+  - **`@executor-gpu`**: Fast local file edits/boilerplate (zero cloud quota).
+  - **`@vision`**: Any image, screenshot, audio, or video input (extract keyframes/contact sheets via `ffmpeg` first for video).
+  - **`@auditor`** *(Fresh Context, max 2 revision loops)*: Verify real execution before delivery (tests/builds, live screenshots, `ffprobe` loudness, or CLI checks).
+
+## 4. Workspace Continuity, Security Gates & Self-Learning
+- **Turn-1 Grounding & Cleanliness**: Check/update `<workspace>/.agents/WORKSPACE_STATE.md` (15-30 lines). Keep workspace roots clutter-free.
+- **100% Free & Local-First + Security Gates**: Verify repo/license before installing third-party packages; run secret scanning & SkillSpector before any public GitHub push. Never hardcode secrets, tokens, or personal paths in skills or configs.
+- **Auto-Evolve & Status Footer**: On any user correction or non-trivial verified fix, upgrade the matching skill (`SKILL.md` <= 200 lines; deep details in `references/`). End non-trivial replies with:
+  `Skill Evolution: [Created/Upgraded <skill-name> — <summary>]` or `Skill Evolution: No update needed.`

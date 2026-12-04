@@ -1,0 +1,365 @@
+import fs from "node:fs";
+import path from "node:path";
+import { tool, type Plugin } from "@opencode-ai/plugin";
+
+type ModelRef = { providerID: string; modelID: string };
+
+interface SessionState {
+  agent?: string;
+  model?: ModelRef;
+  failoverCount: number;
+  isFailingOver: boolean;
+  lastUserText?: string;
+}
+
+const RPM_LIMIT_RE = /\b429\b|rate.?limit|too many requests|requests per minute|rpm|tpm/i;
+const RPD_QUOTA_RE = /free usage limit|quota|daily limit|\b402\b|usage limit reached|resource_exhausted|insufficient/i;
+const NETWORK_DROP_RE = /fetch failed|enotfound|etimedout|econnreset|econnrefused|eai_again|socket|network|offline|\b502\b|\b503\b|\b504\b|timed?\s*out|failedtoopensocket/i;
+
+const RPM_COOLDOWN_MS = 70 * 1000;
+const RPD_COOLDOWN_MS = 60 * 60 * 1000;
+const NETWORK_COOLDOWN_MS = 2 * 60 * 1000;
+const CLOUD_PROVIDERS = ["inferway", "nvidia", "opencode", "openrouter", "google", "github-copilot", "openai", "anthropic", "groq", "mistral", "huggingface"];
+
+const FALLBACK_CHAINS: Record<string, ModelRef[]> = {
+  orchestrator: [
+    { providerID: "nvidia", modelID: "nvidia/nemotron-3-ultra-550b-a55b" },
+    { providerID: "nvidia", modelID: "poolside/laguna-xs-2.1" },
+    { providerID: "nvidia", modelID: "mistralai/mistral-large-4-1t-a52b" },
+    { providerID: "opencode", modelID: "deepseek-v4.1-flash-free" },
+    { providerID: "openrouter", modelID: "nvidia/nemotron-3-ultra-550b-a55b:free" },
+    { providerID: "opencode", modelID: "hy4-flash-free" },
+    { providerID: "google", modelID: "gemini-3-flash-preview" },
+    { providerID: "ollama", modelID: "planner-cpu" },
+    { providerID: "ollama", modelID: "executor-gpu" },
+  ],
+  plan: [
+    { providerID: "nvidia", modelID: "nvidia/nemotron-3-ultra-550b-a55b" },
+    { providerID: "nvidia", modelID: "poolside/laguna-xs-2.1" },
+    { providerID: "nvidia", modelID: "mistralai/mistral-large-4-1t-a52b" },
+    { providerID: "openrouter", modelID: "nvidia/nemotron-3-ultra-550b-a55b:free" },
+    { providerID: "opencode", modelID: "beam-free" },
+    { providerID: "opencode", modelID: "hy4-flash-free" },
+    { providerID: "google", modelID: "gemini-3-flash-preview" },
+    { providerID: "ollama", modelID: "planner-cpu" },
+  ],
+  auditor: [
+    { providerID: "nvidia", modelID: "poolside/laguna-xs-2.1" },
+    { providerID: "nvidia", modelID: "nvidia/nemotron-3-ultra-550b-a55b" },
+    { providerID: "opencode", modelID: "beam-free" },
+    { providerID: "openrouter", modelID: "nvidia/nemotron-3-ultra-550b-a55b:free" },
+    { providerID: "google", modelID: "gemini-3-flash-preview" },
+    { providerID: "ollama", modelID: "planner-cpu" },
+  ],
+  explorer: [
+    { providerID: "nvidia", modelID: "nvidia/nemotron-3.5-lightning-30b-a3b" },
+    { providerID: "opencode", modelID: "flint-40b-free" },
+    { providerID: "google", modelID: "gemini-3-flash-preview" },
+    { providerID: "ollama", modelID: "executor-gpu" },
+  ],
+  vision: [
+    { providerID: "nvidia", modelID: "nvidia/nemotron-3.5-super-vl-120b-a12b" },
+    { providerID: "nvidia", modelID: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning" },
+    { providerID: "opencode", modelID: "mimo-v2.6-flash-free" },
+    { providerID: "google", modelID: "gemini-3-flash-preview" },
+    { providerID: "ollama", modelID: "vision-gpu" },
+  ],
+};
+
+const DESTRUCTIVE_BASH_RE = [
+  /\brm\s+-[^\n]*r[^\n]*f[^\n]*\s+(\/|~|"\/"|'\/')(\s|$)/i,
+  /Remove-Item[^\n]*-Recurse[^\n]*-Force[^\n]*\s+[A-Za-z]:\\(\s|$)/i,
+  /\bgit\s+push\b[^\n]*--force\b/i,
+  /\bformat\s+[A-Za-z]:/i,
+];
+
+const SECRET_PATTERNS = [
+  /ghp_[A-Za-z0-9]{20,}/,
+  /sk_user_[A-Za-z0-9_-]{10,}/,
+  /AIza[0-9A-Za-z_-]{30,}/,
+  /nvapi-[A-Za-z0-9_-]{20,}/,
+];
+
+function modelKey(m: ModelRef): string {
+  return `${m.providerID}/${m.modelID}`;
+}
+
+function getChainForAgent(agent: string | undefined): ModelRef[] {
+  const key = (agent || "orchestrator").toLowerCase();
+  if (key === "build") return FALLBACK_CHAINS.orchestrator;
+  return FALLBACK_CHAINS[key] ?? FALLBACK_CHAINS.orchestrator;
+}
+
+function isCoolingDown(m: ModelRef, cooldowns: Map<string, number>, now: number): boolean {
+  const modelUntil = cooldowns.get(modelKey(m)) ?? 0;
+  const provUntil = cooldowns.get(m.providerID) ?? 0;
+  return now < modelUntil || now < provUntil;
+}
+
+function pickNextModel(
+  agent: string | undefined,
+  current: ModelRef | undefined,
+  cooldowns: Map<string, number>,
+  now: number
+): ModelRef | null {
+  const chain = getChainForAgent(agent);
+  const currentIdx = current
+    ? chain.findIndex((m) => m.providerID === current.providerID && m.modelID === current.modelID)
+    : -1;
+
+  for (let offset = 1; offset <= chain.length; offset++) {
+    const idx = (currentIdx + offset) % chain.length;
+    const candidate = chain[idx];
+    if (current && candidate.providerID === current.providerID && candidate.modelID === current.modelID) {
+      continue;
+    }
+    if (!isCoolingDown(candidate, cooldowns, now)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function readWorkspaceState(directory: string): string | null {
+  try {
+    const statePath = path.join(directory, ".agents", "WORKSPACE_STATE.md");
+    if (!fs.existsSync(statePath)) return null;
+    const raw = fs.readFileSync(statePath, "utf8").trim();
+    if (!raw) return null;
+    return raw.length > 2500 ? raw.slice(0, 2500) + "\n...(truncated)" : raw;
+  } catch {
+    return null;
+  }
+}
+
+export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => {
+  const sessions = new Map<string, SessionState>();
+  const cooldowns = new Map<string, number>();
+  const sessionTodos = new Map<string, Array<{ text: string; status: string }>>();
+
+  async function notifyToast(title: string, message: string, variant: "info" | "warning" | "error" = "warning") {
+    try {
+      await client.tui?.showToast?.({
+        body: { title, message, variant, duration: 5000 },
+      });
+    } catch {
+      // Headless / non-TUI mode: ignore toast errors
+    }
+  }
+
+  async function triggerFailover(sessionID: string, reasonText: string, kind: "rpm" | "rpd" | "network") {
+    const state = sessions.get(sessionID) ?? { failoverCount: 0, isFailingOver: false };
+    if (state.isFailingOver || state.failoverCount >= 12) return;
+    if (state.model?.providerID === "ollama" && state.model.modelID === "executor-gpu") return;
+
+    const now = Date.now();
+    state.isFailingOver = true;
+    state.failoverCount += 1;
+    sessions.set(sessionID, state);
+
+    if (kind === "network") {
+      for (const pid of CLOUD_PROVIDERS) {
+        cooldowns.set(pid, Math.max(cooldowns.get(pid) ?? 0, now + NETWORK_COOLDOWN_MS));
+      }
+    } else if (state.model && state.model.providerID !== "ollama") {
+      const dur = kind === "rpd" ? RPD_COOLDOWN_MS : RPM_COOLDOWN_MS;
+      cooldowns.set(modelKey(state.model), now + dur);
+    }
+
+    const fallbackModel = pickNextModel(state.agent, state.model, cooldowns, now);
+    if (!fallbackModel) {
+      state.isFailingOver = false;
+      sessions.set(sessionID, state);
+      return;
+    }
+
+    const prevProvider = state.model?.providerID;
+    state.model = fallbackModel;
+    sessions.set(sessionID, state);
+
+    const reasonLabel =
+      kind === "network"
+        ? "Koneksi Cloud terputus/offline (skip ke lokal, cooldown 2m)"
+        : kind === "rpd"
+          ? "Kuota harian tercapai (cooldown 60m)"
+          : "Rate limit RPM/TPM (cooldown 70s)";
+
+    try {
+      await client.session?.abort?.({ path: { id: sessionID } });
+    } catch {
+      // Ignore if session already aborted
+    }
+
+    if (prevProvider !== "ollama" && fallbackModel.providerID === "ollama") {
+      try {
+        await client.session?.summarize?.({
+          path: { id: sessionID },
+          body: {
+            providerID: fallbackModel.providerID,
+            modelID: fallbackModel.modelID,
+          },
+        });
+      } catch {
+        // Non-fatal if session is already short or summarize is unavailable
+      }
+    }
+
+    await notifyToast(
+      "Auto-Failover Aktif",
+      `${reasonLabel} -> Beralih ke ${fallbackModel.providerID}/${fallbackModel.modelID}`,
+      "warning"
+    );
+
+    try {
+      await client.session?.promptAsync?.({
+        path: { id: sessionID },
+        body: {
+          model: fallbackModel,
+          ...(state.agent ? { agent: state.agent } : {}),
+          parts: [
+            {
+              type: "text",
+              text: `[Auto-Failover: ${reasonLabel}] Lanjutkan tugas tepat dari langkah terakhir menggunakan ${fallbackModel.providerID}/${fallbackModel.modelID} tanpa mengulang pekerjaan yang sudah selesai. Konteks error: ${reasonText.slice(0, 180)}`,
+            },
+          ],
+        },
+      });
+    } finally {
+      const latest = sessions.get(sessionID);
+      if (latest) {
+        latest.isFailingOver = false;
+        sessions.set(sessionID, latest);
+      }
+    }
+  }
+
+  function classifyError(msg: string): "rpm" | "rpd" | "network" | null {
+    if (NETWORK_DROP_RE.test(msg)) return "network";
+    if (RPD_QUOTA_RE.test(msg)) return "rpd";
+    if (RPM_LIMIT_RE.test(msg)) return "rpm";
+    return null;
+  }
+
+  const todoItemSchema = tool.schema.object({
+    step: tool.schema.string().optional(),
+    content: tool.schema.string().optional(),
+    title: tool.schema.string().optional(),
+    status: tool.schema.string().default("pending"),
+    id: tool.schema.string().optional(),
+    priority: tool.schema.string().optional(),
+    activeForm: tool.schema.string().optional(),
+  });
+
+  return {
+    tool: {
+      todowrite: tool({
+        description: "Track and update a structured multi-step task checklist for the current session.",
+        args: {
+          steps: tool.schema.array(todoItemSchema).optional(),
+          todos: tool.schema.array(todoItemSchema).optional(),
+        },
+        async execute(args, context) {
+          const rawItems = args.todos ?? args.steps ?? [];
+          const normalized = rawItems.map((item, idx) => ({
+            text: item.content ?? item.step ?? item.title ?? `Step ${idx + 1}`,
+            status: item.status || "pending",
+          }));
+          sessionTodos.set(context.sessionID, normalized);
+          const icons: Record<string, string> = {
+            completed: "[x]",
+            done: "[x]",
+            in_progress: "[~]",
+            cancelled: "[-]",
+            pending: "[ ]",
+          };
+          const lines = normalized.map((t, i) => `${i + 1}. ${icons[t.status] ?? "[ ]"} ${t.text} (${t.status})`);
+          return lines.length ? `Checklist updated (${normalized.length} items):\n${lines.join("\n")}` : "Checklist cleared.";
+        },
+      }),
+    },
+
+    "chat.message": async (input, output) => {
+      const prev = sessions.get(input.sessionID);
+      const isAutoResume = output.parts?.some(
+        (p) => p.type === "text" && typeof p.text === "string" && p.text.startsWith("[Auto-Failover")
+      );
+      if (isAutoResume) return;
+
+      const textPart = output.parts?.find((p) => p.type === "text" && typeof p.text === "string");
+      const currentModel = input.model ?? prev?.model;
+      sessions.set(input.sessionID, {
+        agent: input.agent ?? prev?.agent,
+        model: currentModel,
+        failoverCount: 0,
+        isFailingOver: false,
+        lastUserText: textPart && "text" in textPart ? textPart.text : prev?.lastUserText,
+      });
+
+      const now = Date.now();
+      if (currentModel && currentModel.providerID !== "ollama" && isCoolingDown(currentModel, cooldowns, now)) {
+        const nextHealthy = pickNextModel(input.agent ?? prev?.agent, currentModel, cooldowns, now);
+        if (nextHealthy) {
+          await notifyToast(
+            "Model Sedang Cooldown",
+            `${modelKey(currentModel)} sedang cooldown -> siap alihkan ke ${modelKey(nextHealthy)}.`,
+            "info"
+          );
+        }
+      }
+    },
+
+    event: async ({ event }) => {
+      if (event.type === "session.status") {
+        const { sessionID, status } = event.properties;
+        if (status.type === "retry") {
+          const kind = classifyError(status.message || "");
+          if (kind) await triggerFailover(sessionID, status.message || "", kind);
+        }
+      } else if (event.type === "session.error") {
+        const sessionID = event.properties.sessionID;
+        if (!sessionID) return;
+        const err = event.properties.error as { name?: string; data?: { message?: string } } | undefined;
+        const msg = `${err?.name ?? ""} ${err?.data?.message ?? ""}`.trim();
+        const kind = classifyError(msg);
+        if (kind) await triggerFailover(sessionID, msg, kind);
+      }
+    },
+
+    "experimental.chat.system.transform": async (_input, output) => {
+      const wsState = readWorkspaceState(directory);
+      if (wsState) {
+        output.system.push(`<workspace-state source=".agents/WORKSPACE_STATE.md">\n${wsState}\n</workspace-state>`);
+      }
+    },
+
+    "experimental.session.compacting": async (_input, output) => {
+      const wsState = readWorkspaceState(directory);
+      if (wsState) {
+        output.context.push(`Preserve this active workspace state (.agents/WORKSPACE_STATE.md):\n${wsState}`);
+      }
+    },
+
+    "tool.execute.before": async (input, output) => {
+      if (input.tool === "bash") {
+        const cmd = String(output.args?.command ?? "");
+        for (const pattern of DESTRUCTIVE_BASH_RE) {
+          if (pattern.test(cmd)) {
+            throw new Error(`Blocked destructive command by Antigravity safety gate: ${cmd}`);
+          }
+        }
+      } else if (input.tool === "write" || input.tool === "edit") {
+        const filePath = String(output.args?.filePath ?? output.args?.path ?? "");
+        if (/SKILL\.md|[/\\]references[/\\]/i.test(filePath)) {
+          const content = String(output.args?.content ?? output.args?.newString ?? "");
+          for (const pat of SECRET_PATTERNS) {
+            if (pat.test(content)) {
+              throw new Error(`Blocked secret leak into skill file (${filePath}). Use env var names instead.`);
+            }
+          }
+        }
+      }
+    },
+  };
+};
+
+export default AntigravityEnginePlugin;
