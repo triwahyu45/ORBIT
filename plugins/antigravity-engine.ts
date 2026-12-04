@@ -130,6 +130,26 @@ function classifyError(msg: string): "rpm" | "rpd" | "safety" | "network" | null
   return null;
 }
 
+function detectWorkspaceSkills(dir: string | undefined): string[] {
+  if (!dir) return [];
+  const found = new Set<string>();
+  try {
+    const base = path.basename(dir).toLowerCase();
+    const entries = fs.readdirSync(dir).map((e) => e.toLowerCase());
+    if (/short|video|mv|reel|tiktok|edit/.test(base) || entries.some((e) => e.endsWith(".mp4") || e.endsWith(".prproj") || e.includes("render"))) {
+      found.add("studio");
+      found.add("ae-kinetic-studio");
+      found.add("ae-mv-editor-universal");
+    }
+    if (entries.some((e) => e.endsWith(".vrm") || e.endsWith(".vroid"))) found.add("kagami");
+    if (entries.some((e) => e.endsWith(".ino") || e === "platformio.ini" || e === "cmakelists.txt")) found.add("titan");
+    if (entries.some((e) => e.endsWith(".fcstd") || e.endsWith(".step"))) found.add("forge");
+    if (entries.some((e) => e.endsWith(".blend"))) found.add("atelier");
+    if (entries.some((e) => e === "next.config.js" || e === "next.config.mjs" || e === "vite.config.ts" || e === "vite.config.js")) found.add("prism");
+  } catch {}
+  return Array.from(found);
+}
+
 function readWorkspaceState(dir: string | undefined): string | null {
   if (!dir) return null;
   try {
@@ -233,15 +253,29 @@ export async function setupAntigravityEngine(ctx: any) {
       const data = event?.data ?? event?.properties ?? {};
       const sessionID = data?.sessionID || data?.id;
 
-      if (wsState && sessionID && !groundedSessions.has(sessionID) && type.startsWith("session.")) {
+      if (sessionID && !groundedSessions.has(sessionID) && type.startsWith("session.")) {
         groundedSessions.add(sessionID);
-        try {
-          await ctx?.session?.instructions?.entry?.put?.({
-            sessionID,
-            key: "orbit-workspace-state",
-            value: `<workspace-state source=".agents/WORKSPACE_STATE.md">\n${wsState}\n</workspace-state>`,
-          });
-        } catch {}
+        const autoSkills = detectWorkspaceSkills(dir);
+        if (autoSkills.length) {
+          if (!sessionSkills.has(sessionID)) sessionSkills.set(sessionID, new Set());
+          for (const sk of autoSkills) sessionSkills.get(sessionID)!.add(sk);
+        }
+        const blocks: string[] = [];
+        if (autoSkills.length) {
+          blocks.push(`<auto-skill-routing>Detected workspace domain skills: ${autoSkills.join(", ")}. Automatically invoke the \`skill\` tool for the matching skill(s) before coding/rendering without waiting for the user to type a slash command.</auto-skill-routing>`);
+        }
+        if (wsState) {
+          blocks.push(`<workspace-state source=".agents/WORKSPACE_STATE.md">\n${wsState}\n</workspace-state>`);
+        }
+        if (blocks.length) {
+          try {
+            await ctx?.session?.instructions?.entry?.put?.({
+              sessionID,
+              key: "orbit-workspace-state",
+              value: blocks.join("\n"),
+            });
+          } catch {}
+        }
       }
 
       // Antigravity-grade Structured Compaction Preservation + Post-Compaction Skill & Language Auto-Restore
