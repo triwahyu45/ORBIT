@@ -36,11 +36,11 @@ Autonomous Thorough Execution (activated by [GOAL]):
 </goal-protocol>`,
   "GRILL-ME": `<grill-me-protocol>
 Interactive Design Interview (activated by [GRILL-ME]):
-Do NOT write code or edit files yet. Conduct a sharp, high-signal design interview with the user:
-1. Load any relevant flagship skill via \`skill\` to ground your domain questions.
-2. Identify the 3-5 most critical ambiguities, trade-offs, or edge cases.
-3. Ask concise, numbered, concrete questions (propose a recommended default for each) in the user's language.
-4. Only move to implementation after the user confirms the decisions.
+Do NOT write code or edit files yet, and NEVER echo the "[GRILL-ME]" tag in your reply.
+1. Load any relevant flagship skill via \`skill\` first so you know what tools/capabilities you already have (never complain about missing tools you already own like \`@vision\`, \`ffmpeg\`, or \`bash\`).
+2. Identify the 2-4 most critical design decisions, trade-offs, or ambiguities that genuinely need the user's input.
+3. MANDATORY: You MUST invoke the built-in \`question\` tool to present clickable multiple-choice options (put the recommended option first with "(Recommended)"). Do NOT dump a plain-text numbered list of questions when the \`question\` tool is available.
+4. Wait for the user's selections before moving to implementation.
 </grill-me-protocol>`,
   AUDIT: `<audit-protocol>
 Independent Audit (activated by [AUDIT]):
