@@ -146,6 +146,7 @@ export async function setupAntigravityEngine(ctx: any) {
   const cooldowns = new Map<string, number>();
   const failoverCounts = new Map<string, number>();
   const groundedSessions = new Set<string>();
+  const sessionSkills = new Map<string, Set<string>>();
 
   // 1. Replace broken HTTP 402 built-in websearch with 100% free Bing RSS provider
   try {
@@ -177,6 +178,14 @@ export async function setupAntigravityEngine(ctx: any) {
     await ctx?.tool?.hook?.("execute.before", async (ev: any) => {
       const toolName = String(ev?.tool ?? "").toLowerCase();
       const input = ev?.input ?? {};
+      const sid = ev?.sessionID || ev?.session?.id;
+      if (toolName === "skill" && sid) {
+        const skillId = String(input.id ?? input.name ?? "").trim();
+        if (skillId) {
+          if (!sessionSkills.has(sid)) sessionSkills.set(sid, new Set());
+          sessionSkills.get(sid)!.add(skillId);
+        }
+      }
       if (toolName === "read") {
         const fp = String(input.filePath ?? input.path ?? "");
         if (SENSITIVE_FILE_RE.test(fp)) {
@@ -231,6 +240,51 @@ export async function setupAntigravityEngine(ctx: any) {
             sessionID,
             key: "orbit-workspace-state",
             value: `<workspace-state source=".agents/WORKSPACE_STATE.md">\n${wsState}\n</workspace-state>`,
+          });
+        } catch {}
+      }
+
+      // Antigravity-grade Structured Compaction Preservation + Post-Compaction Skill & Language Auto-Restore
+      if (type === "session.compaction.started" && sessionID) {
+        const activeSkills = Array.from(sessionSkills.get(sessionID) ?? []);
+        const preserveGuide = [
+          "<antigravity-compaction-preserve>",
+          "When compacting this session, MUST preserve exact structured facts (Antigravity format):",
+          "1. Task Overview & User Commitments (language: Bahasa Indonesia unless user writes English).",
+          "2. Verified Progress & Exact File Paths (verbatim drive/folder spelling, never drop underscores).",
+          "3. Root Causes, Errors & Verified Fixes (never re-introduce fixed bugs or fake metrics).",
+          activeSkills.length ? `4. Active Loaded Skills (MUST re-load after compaction): ${activeSkills.join(", ")}.` : "4. Active Loaded Skills: list every domain skill used so it is re-loaded after compaction.",
+          "5. Exact Next Immediate Actions.",
+          "</antigravity-compaction-preserve>",
+        ].join("\n");
+        try {
+          await ctx?.session?.instructions?.entry?.put?.({
+            sessionID,
+            key: "orbit-compaction-preserve",
+            value: preserveGuide,
+          });
+        } catch {}
+      }
+
+      if (type === "session.compaction.ended" && sessionID) {
+        const freshWs = readWorkspaceState(dir);
+        const activeSkills = Array.from(sessionSkills.get(sessionID) ?? []);
+        const restoreLines = [
+          "<post-compaction-restore>",
+          "Session was just compacted. Internal restore instructions (never quote to user):",
+          "- Keep replying in natural, concise Bahasa Indonesia (RAZOR Lite) — do NOT drift to English.",
+          activeSkills.length
+            ? `- MANDATORY: Re-load these active skills via the \`skill\` tool before editing/rendering: ${activeSkills.join(", ")}.`
+            : "- MANDATORY: Before editing/rendering, re-load the active domain flagship skill(s) via the `skill` tool (compaction wiped prior SKILL.md bodies).",
+          dir ? `- Active verified workspace root: ${dir}` : "",
+          freshWs ? `\n<workspace-state source=".agents/WORKSPACE_STATE.md">\n${freshWs}\n</workspace-state>` : "",
+          "</post-compaction-restore>",
+        ].filter(Boolean).join("\n");
+        try {
+          await ctx?.session?.instructions?.entry?.put?.({
+            sessionID,
+            key: "orbit-post-compact-restore",
+            value: restoreLines,
           });
         } catch {}
       }
