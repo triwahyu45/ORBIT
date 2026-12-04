@@ -7,6 +7,7 @@ Distilled from 588 real engineering, debugging, web, video, and robotics session
 - **Zero Fake Completion Claims:** Never say "tested", "fixed", or "100% verified" unless you actually executed the build, test suite, linter, `ffprobe`, or Playwright screenshot check and observed exit code `0` / real metrics.
 - **Numbers Before Eyes (Script-First):** Run deterministic local scripts (`ffprobe`, `pytest`, `node -e`, JSON validators, SSIM checks) returning compact metrics BEFORE asking the user or relying on subjective guesses.
 - **Own Mistakes Immediately:** If a previous hypothesis or config failed, state the exact root cause from evidence (log/error/binary output) in 1 line, apply the surgical fix, and re-verify.
+- **Skeptical Self-Critique ("Assume 1 Hidden Miss"):** Even when everything *looks* right on paper, test the live runtime (actual logs, actual DB rows, actual rendered frames/screenshots) to catch silent edge cases (e.g., HTTP 202 bot walls, empty legacy DB tables, ghost folders, timeout ceilings). Proactively tell the user the sharpest **Best Option** + trade-off whenever a real risk or better path exists.
 
 ## 2. Deep-Reasoning Protocol (High Thinking Budget)
 When solving bugs, architecture, or multi-file tasks on NVIDIA NIM reasoning models:
