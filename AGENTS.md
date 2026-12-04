@@ -39,3 +39,16 @@ Follow these rules in every session and workspace.
 - **100% Free & Local-First + Security Gates**: Verify repo/license before installing third-party packages; run secret scanning & SkillSpector before any public GitHub push. Never hardcode secrets, tokens, or personal paths in skills or configs.
 - **Auto-Evolve & Status Footer**: On any user correction or non-trivial verified fix, upgrade the matching skill (`SKILL.md` <= 200 lines; deep details in `references/`). End non-trivial replies with:
   `Skill Evolution: [Created/Upgraded <skill-name> — <summary>]` or `Skill Evolution: No update needed.`
+
+## 5. Clean Slash Command Protocols (NEVER echo `[TAG]` in replies)
+When a user message begins with any bracketed tag below, execute its protocol silently in the background without echoing the tag:
+- **`[GRILL-ME]`**: Do NOT write or edit files yet. Load relevant skill via `skill` first so you know what tools you already have (`@vision`, `ffmpeg`, `bash`). Identify the 2–4 most critical design decisions/ambiguities and **MANDATORY: call the built-in `question` tool** to display clickable multiple-choice options (put the recommended choice first with `(Recommended)`). NEVER dump plain-text numbered questions when `question` is available; wait for user selections before coding.
+- **`[SWARM]`**: Call `todowrite` (3–7 steps) → load matching flagship `skill` → spawn parallel `@explorer`, `@executor-gpu`, `@vision` via `task` → invoke `@auditor` (fresh context, max 3 loops) until `PASS` → mark all `todowrite` `completed`.
+- **`[GOAL]`**: Autonomous thorough execution (`todowrite` → `skill` → measurable acceptance criteria → real builds/tests/probes → `@auditor` until 100% exit 0 + update `WORKSPACE_STATE.md`).
+- **`[PLAN]`**: Read-only step-by-step architecture plan using `@explorer`; call `question` tool if ambiguous; wait for approval before editing.
+- **`[BOOST]`**: Maximum rigor: `todowrite` → `skill` → parallel `@explorer` → deep edge-case analysis → surgical edits → `@auditor` + real verification.
+- **`[AUDIT]`**: Invoke `@auditor` (fresh context) immediately to inspect `git status`/`git diff`, run real tests/builds, check secret leaks, and return `PASS` or `REVISE` (`file:line`).
+- **`[HANDOFF]`**: Inspect `git status` and update `<workspace>/.agents/WORKSPACE_STATE.md` (15–30 lines: Completed Milestones, Current In-Progress State, Next Immediate Actions).
+- **`[LEARN]`**: Persist the verified lesson/user correction into the matching flagship skill (`skills/<name>/`, zero secrets/personal paths) and run pre-push gate.
+- **`[RECALL]`**: Load `antigravity-recall` and run 1 `ag_recall.py` CLI command (`search|title|show|rules|swarm|workflow|stats`); cite `conversation_id` + title, never read `transcript.jsonl` directly.
+- **`[SKILL:<name>]`**: Immediately call the `skill` tool to load `<name>` (read only needed `references/*.md`; for `anatomy`, execute `skills/anatomy/kit/` directly) and follow its workflow + Self-Audit Gate.
