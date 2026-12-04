@@ -10,10 +10,12 @@ interface SessionState {
   failoverCount: number;
   isFailingOver: boolean;
   lastUserText?: string;
+  activeProtocol?: string;
   swarmActive?: boolean;
 }
 
-const SWARM_SYSTEM_PROTOCOL = `<swarm-protocol>
+const COMMAND_PROTOCOLS: Record<string, string> = {
+  SWARM: `<swarm-protocol>
 Mandatory Multi-Agent Swarm & Critic Loop (activated by [SWARM]):
 1. First, call \`todowrite\` to create a live 3-7 step checklist (first step \`in_progress\`) and update it at every phase transition until all steps are \`completed\`.
 2. Call the \`skill\` tool to load the matching flagship skill(s) from \`AGENTS.md\`.
@@ -22,7 +24,53 @@ Mandatory Multi-Agent Swarm & Critic Loop (activated by [SWARM]):
 5. If the task produces UI, diagrams, 3D renders, or video, delegate visual inspection to \`@vision\` (request concise text-only findings).
 6. ALWAYS invoke \`@auditor\` (fresh context) with the skill's Self-Audit Gate criteria to inspect \`git diff\` and run real tests/builds/checks. If \`REVISE\`, fix every \`file:line\` defect and re-submit (max 3 loops) until \`PASS\`.
 7. Mark all \`todowrite\` items \`completed\`, report concise verified results in the user's language, and end with \`Skill Evolution: ...\`.
-</swarm-protocol>`;
+</swarm-protocol>`,
+  GOAL: `<goal-protocol>
+Autonomous Thorough Execution (activated by [GOAL]):
+1. Call \`todowrite\` immediately with 3-8 concrete steps (active step \`in_progress\`) and update it on every transition until all steps are \`completed\`.
+2. Load the matching flagship skill(s) via \`skill\` first, and pass skill/reference paths in every subagent brief.
+3. Define clear, measurable acceptance criteria before editing.
+4. Do NOT stop at partial fixes or unverified claims — run real builds, tests, probes, or visual checks (\`@vision\`) after every change.
+5. Run \`@auditor\` before finishing; loop on fixes until every check passes with exit code 0.
+6. Keep \`<workspace>/.agents/WORKSPACE_STATE.md\` updated on major milestones.
+</goal-protocol>`,
+  "GRILL-ME": `<grill-me-protocol>
+Interactive Design Interview (activated by [GRILL-ME]):
+Do NOT write code or edit files yet. Conduct a sharp, high-signal design interview with the user:
+1. Load any relevant flagship skill via \`skill\` to ground your domain questions.
+2. Identify the 3-5 most critical ambiguities, trade-offs, or edge cases.
+3. Ask concise, numbered, concrete questions (propose a recommended default for each) in the user's language.
+4. Only move to implementation after the user confirms the decisions.
+</grill-me-protocol>`,
+  AUDIT: `<audit-protocol>
+Independent Audit (activated by [AUDIT]):
+Invoke \`@auditor\` (fresh context, read-only + bash) immediately to audit the current workspace changes:
+1. Inspect \`git status\` and \`git diff\`.
+2. Run real tests, linters, builds, or probes.
+3. Check for secret leaks, edge cases, and regressions.
+4. Conclude strictly with \`PASS\` or \`REVISE\` (citing exact \`file:line\` defects).
+</audit-protocol>`,
+  HANDOFF: `<handoff-protocol>
+Cross-Tool Handoff (activated by [HANDOFF]):
+Prepare a seamless handoff (OpenCode <-> Antigravity) for the current workspace:
+1. Inspect current \`git status\` and recent verified work.
+2. Create or update \`<workspace>/.agents/WORKSPACE_STATE.md\` (strictly 15-30 lines) with \`## Completed Milestones\`, \`## Current In-Progress State\`, and \`## Next Immediate Actions\`.
+3. Confirm the file path and that no stray temp/scratch files remain in the workspace root.
+</handoff-protocol>`,
+  LEARN: `<learn-protocol>
+Skill Auto-Evolution (activated by [LEARN]):
+Capture and persist the verified technical lesson, shortcut, or user correction from this session:
+1. Classify cleanly: merge into the matching flagship skill under \`skills/<name>/\` (\`SKILL.md\` <= 200 lines; deep details in \`references/\`). Never leak secrets, tokens, or personal paths.
+2. Run the Two-Layer Pre-Push Gate (\`sync_skills.py --skill <name> --skillspector\`) if available.
+3. Report exact files updated and gate result; end with \`Skill Evolution: Upgraded <name> — <summary>\`.
+</learn-protocol>`,
+  COMPACT: `<compact-protocol>
+Session Compaction (activated by [COMPACT]):
+Context compaction has been triggered automatically via \`session.summarize()\`. Confirm concisely in the user's language that the session has been compacted while preserving \`WORKSPACE_STATE.md\`, and summarize only the active next step in 1-2 lines.
+</compact-protocol>`,
+};
+
+const COMMAND_TAG_RE = /^\s*(?:\[(SWARM|GOAL|GRILL-ME|AUDIT|HANDOFF|LEARN|COMPACT)\]|\/(swarm|goal|grill-me|audit|handoff|learn|compact)\b)/i;
 
 const SENSITIVE_FILE_RE = /(?:^|[/\\])(?:service\.json|\.env(?:\.[^/\\]+)?)$/i;
 const SENSITIVE_BASH_READ_RE = /\b(?:service\.json)\b/i;
@@ -304,7 +352,8 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
 
       const textPart = output.parts?.find((p) => p.type === "text" && typeof p.text === "string");
       const userText = textPart && "text" in textPart ? textPart.text : prev?.lastUserText;
-      const isSwarmTrigger = typeof userText === "string" && /^\s*(?:\[SWARM\]|\/swarm\b)/i.test(userText);
+      const tagMatch = typeof userText === "string" ? userText.match(COMMAND_TAG_RE) : null;
+      const cmdKey = tagMatch ? (tagMatch[1] || tagMatch[2]).toUpperCase() : undefined;
       const currentModel = input.model ?? prev?.model;
       sessions.set(input.sessionID, {
         agent: input.agent ?? prev?.agent,
@@ -312,8 +361,25 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
         failoverCount: 0,
         isFailingOver: false,
         lastUserText: userText,
-        swarmActive: isSwarmTrigger ? true : prev?.swarmActive,
+        activeProtocol: cmdKey,
+        swarmActive: cmdKey === "SWARM" ? true : prev?.swarmActive,
       });
+
+      if (cmdKey === "COMPACT") {
+        const targetModel = currentModel ?? FALLBACK_CHAINS.orchestrator[0];
+        try {
+          await client.session?.summarize?.({
+            path: { id: input.sessionID },
+            body: {
+              providerID: targetModel.providerID,
+              modelID: targetModel.modelID,
+            },
+          });
+          await notifyToast("Sesi Di-compact", "Konteks chat diringkas & WORKSPACE_STATE.md dipertahankan.", "info");
+        } catch {
+          await notifyToast("Compact Info", "Session summarize tidak tersedia pada state ini.", "warning");
+        }
+      }
 
       const now = Date.now();
       if (currentModel && currentModel.providerID !== "ollama" && isCoolingDown(currentModel, cooldowns, now)) {
@@ -352,8 +418,10 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
       }
       const sid = (input as { sessionID?: string } | undefined)?.sessionID;
       const st = sid ? sessions.get(sid) : undefined;
-      if (st?.swarmActive) {
-        output.system.push(SWARM_SYSTEM_PROTOCOL);
+      if (st?.activeProtocol && COMMAND_PROTOCOLS[st.activeProtocol]) {
+        output.system.push(COMMAND_PROTOCOLS[st.activeProtocol]);
+      } else if (st?.swarmActive) {
+        output.system.push(COMMAND_PROTOCOLS.SWARM);
       }
     },
 
