@@ -24,7 +24,7 @@ ORBIT brings the Google Antigravity workflow into [OpenCode](https://opencode.ai
 - **Auto-Compaction on Cloud → Local**: Runs `session.summarize()` before dropping to local Ollama so context fits cleanly inside 32K/8K local windows.
 - **Live Checklist (`todowrite`)**: Registers a flexible `todowrite` custom tool accepting both `steps` and `todos` schemas.
 - **Workspace Continuity**: Injects `<workspace>/.agents/WORKSPACE_STATE.md` into system context on Turn-1 and preserves it across compactions.
-- **Clean Antigravity Slash Commands (`commands/`)**: `/swarm`, `/goal`, `/grill-me`, `/audit`, `/handoff`, `/learn`, and `/compact` keep the user chat bubble to a single clean line (`[TAG] <args>`) while injecting their full protocols invisibly into the system layer (`experimental.chat.system.transform`); `/compact` also calls `session.summarize()` directly on Desktop, Web, and Mobile.
+- **Clean Antigravity Slash Commands (`commands/`)**: `/swarm`, `/goal`, `/grill-me`, `/audit`, `/handoff`, and `/learn` keep the user chat bubble to a single clean line (`[TAG] <args>`) while injecting their full protocols invisibly into the system layer (`experimental.chat.system.transform`), leaving OpenCode's native built-in `/compact` untouched.
 - **Safety Gates**: Blocks destructive `bash` commands, blocks reading `service.json`/`.env` credentials into chat context, and prevents accidental secret leaks (`ghp_`, `AIza`, `nvapi-`, `sk_user_`) into `SKILL.md` or `references/` files.
 
 ## Quick Install

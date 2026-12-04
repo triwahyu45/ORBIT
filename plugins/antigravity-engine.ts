@@ -64,20 +64,16 @@ Capture and persist the verified technical lesson, shortcut, or user correction 
 2. Run the Two-Layer Pre-Push Gate (\`sync_skills.py --skill <name> --skillspector\`) if available.
 3. Report exact files updated and gate result; end with \`Skill Evolution: Upgraded <name> — <summary>\`.
 </learn-protocol>`,
-  COMPACT: `<compact-protocol>
-Session Compaction (activated by [COMPACT]):
-Context compaction has been triggered automatically via \`session.summarize()\`. Confirm concisely in the user's language that the session has been compacted while preserving \`WORKSPACE_STATE.md\`, and summarize only the active next step in 1-2 lines.
-</compact-protocol>`,
 };
 
-const COMMAND_TAG_RE = /^\s*(?:\[(SWARM|GOAL|GRILL-ME|AUDIT|HANDOFF|LEARN|COMPACT)\]|\/(swarm|goal|grill-me|audit|handoff|learn|compact)\b)/i;
+const COMMAND_TAG_RE = /^\s*(?:\[(SWARM|GOAL|GRILL-ME|AUDIT|HANDOFF|LEARN)\]|\/(swarm|goal|grill-me|audit|handoff|learn)\b)/i;
 
 const SENSITIVE_FILE_RE = /(?:^|[/\\])(?:service\.json|\.env(?:\.[^/\\]+)?)$/i;
 const SENSITIVE_BASH_READ_RE = /\b(?:service\.json)\b/i;
 
 const RPM_LIMIT_RE = /\b429\b|rate.?limit|too many requests|requests per minute|rpm|tpm/i;
 const RPD_QUOTA_RE = /free usage limit|quota|daily limit|\b402\b|usage limit reached|resource_exhausted|insufficient/i;
-const SAFETY_REJECT_RE = /\b422\b|content safety|safety screening|rejected by.*safety/i;
+const SAFETY_REJECT_RE = /\b422\b|content safety|safety screening|rejected by.*safety|invalid-request/i;
 const NETWORK_DROP_RE = /fetch failed|enotfound|etimedout|econnreset|econnrefused|eai_again|socket|network|offline|\b502\b|\b503\b|\b504\b|timed?\s*out|failedtoopensocket/i;
 
 const RPM_COOLDOWN_MS = 70 * 1000;
@@ -370,22 +366,6 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
         swarmActive: cmdKey === "SWARM" ? true : prev?.swarmActive,
       });
 
-      if (cmdKey === "COMPACT") {
-        const targetModel = currentModel ?? FALLBACK_CHAINS.orchestrator[0];
-        try {
-          await client.session?.summarize?.({
-            path: { id: input.sessionID },
-            body: {
-              providerID: targetModel.providerID,
-              modelID: targetModel.modelID,
-            },
-          });
-          await notifyToast("Sesi Di-compact", "Konteks chat diringkas & WORKSPACE_STATE.md dipertahankan.", "info");
-        } catch {
-          await notifyToast("Compact Info", "Session summarize tidak tersedia pada state ini.", "warning");
-        }
-      }
-
       const now = Date.now();
       if (currentModel && currentModel.providerID !== "ollama" && isCoolingDown(currentModel, cooldowns, now)) {
         const nextHealthy = pickNextModel(input.agent ?? prev?.agent, currentModel, cooldowns, now);
@@ -409,8 +389,7 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
       } else if (event.type === "session.error") {
         const sessionID = event.properties.sessionID;
         if (!sessionID) return;
-        const err = event.properties.error as { name?: string; data?: { message?: string } } | undefined;
-        const msg = `${err?.name ?? ""} ${err?.data?.message ?? ""}`.trim();
+        const msg = JSON.stringify(event.properties.error ?? "");
         const kind = classifyError(msg);
         if (kind) await triggerFailover(sessionID, msg, kind);
       }
