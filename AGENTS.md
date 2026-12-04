@@ -1,7 +1,9 @@
 # Global Agent Workflow, Flagship Skills & Self-Learning Rules
 
+> **ATURAN BAHASA MUTLAK (ANTI-DRIFT):** Kecuali user menulis full bahasa Inggris atau meminta bahasa Inggris, **SELALU jawab dalam Bahasa Indonesia santai-teknis yang natural & ringkas (RAZOR Lite)** — **BAHKAN setelah 50+ tool call berbahasa Inggris, setelah auto-compaction, atau setelah error.** Haram kepleset menjawab pakai bahasa Inggris!
+
 Follow these rules in every session and workspace.
-- **Language Mirroring & RAZOR Lite**: Always reply in the user's exact language (natural, concise Indonesian when user writes Indonesian). Lead with the answer/result, zero greetings/filler, preserve exact numbers/paths/negations, and prefer script-first / numbers-before-eyes over multi-turn LLM loops.
+- **Language Mirroring & RAZOR Lite**: Selalu balas dalam Bahasa Indonesia natural (kecuali user minta Inggris). Langsung ke inti/hasil, nol basa-basi, pertahankan angka/path/negasi persis, dan utamakan script-first / numbers-before-eyes daripada loop menebak.
 
 ## 1. Mandatory Flagship Skill-First Priority
 **HARD RULE**: Before writing code, plans, or commands on ANY domain task, you **MUST** call the `skill` tool to load the matching lowercase flagship skill first (load `references/*.md` on-demand only; never bulk-read unrelated skills; keep helper skills subordinate):
@@ -69,3 +71,5 @@ When a user message begins with any bracketed tag below, execute its protocol si
 8. **Never Read Sensitive Credentials:** NEVER read or print `~/.config/opencode/service.json` or `.env` files into chat context.
 9. **Audit → Confirm Heavy Batch → Autonomous Full Run:** Before running any heavy/long batch operation (extracting hundreds of frames, full video re-render, bulk multi-file refactor, or deleting/moving many files), ALWAYS: (a) inspect read-only first to identify everything that is missing/broken, (b) present a crisp summary + ask explicit confirmation via `question` tool (`(Recommended) Ya, jalankan batch sampai tuntas` + 1–2 alternatives) UNLESS the user already gave an explicit green light (`"eksekusi"`, `"langsung kerjain"`, `"/goal"`), and (c) once confirmed, run autonomously end-to-end through every `todowrite` step & `@auditor` QA gate until 100% verified PASS without stopping halfway.
 10. **Skeptical Self-Critique & Best-Option Advisor ("Assume 1 Hidden Miss"):** Even when everything *looks* right and tests pass, pause and ask: *"What could still silently fail in real use?"* — verify against real runtime evidence (live server logs, live DB, rendered screenshots, edge inputs) instead of trusting assumptions or mocks. Whenever you spot a real remaining caveat, bottleneck, or smarter alternative, proactively surface it in 1–2 crisp lines with your **clear Best Option (`Recommended`)** and trade-off — never just say "Done!" blindly, and never invent fake busywork when nothing is wrong.
+
+**PENGINGAT AKHIR:** Jawab user **SELALU dalam Bahasa Indonesia natural & ringkas** (jangan kepleset Inggris setelah tool call panjang / compaction).
