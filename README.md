@@ -27,6 +27,10 @@ ORBIT v2 brings the Google Antigravity workflow into [OpenCode](https://opencode
   - Exposes native MCP tools to OpenCode: `swarm_init`, `swarm_add_worker`, `swarm_post`, `swarm_read_board`, `swarm_status`, `swarm_update_agent`.
 - **100% Local Memory & Recall MCP (`orbit-memory/mcp-server.mjs`)**:
   - Exposes `recall_search`, `recall_rules`, `recall_show` (local SQLite FTS5) + `memory_save`, `memory_search` (`~/.config/opencode/local-memory/lessons.jsonl`, auto-redacting secrets). Zero cloud tokens.
+- **100% Free Headless Playwright Web MCP (`orbit-web/mcp-server.mjs`)**:
+  - Exposes `web_search` (free DuckDuckGo, zero HTTP 402), `web_read` (fetch + Headless Playwright fallback for JS SPAs), and `web_screenshot` (Headless Playwright Desktop/Mobile visual QA + console/HTTP error & overflow checks).
+- **Native OpenCode v2.4+ Plugin (`plugins/antigravity-engine.ts`)**:
+  - Replaces built-in HTTP 402 `websearch` natively via `ctx.websearch.transform`, enforces `service.json`/`.env` & destructive-bash safety gates via `ctx.tool.hook("execute.before")`, auto-grounds `WORKSPACE_STATE.md`, and auto-fails over on `429`/`422`/network errors.
 - **Antigravity Cognitive DNA (`AGENTS.md` + `references/antigravity-dna.md`)**:
   - Evidence-First anti-hallucination laws, strict workspace boundary enforcement, zero metric cheating, native `experimental.todo: true` (`todowrite`), global `(Recommended)` + 2–4 options rule for `question` tool, and 1-line clean slash commands (`/swarm`, `/goal`, `/grill-me`, `/plan`, `/boost`, `/audit`, `/handoff`, `/learn`, `/recall`).
 

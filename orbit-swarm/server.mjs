@@ -5,9 +5,19 @@
  */
 import http from "node:http";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SwarmBoardStore } from "./board-store.mjs";
+
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = await import("node:sqlite"));
+} catch {
+  // Older Node without built-in sqlite: auto-watcher disabled cleanly
+}
+
+const OPENCODE_DB = process.env.ORBIT_OPENCODE_DB || path.join(os.homedir(), ".local", "share", "opencode", "opencode.db");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -27,10 +37,69 @@ function touchActivity() {
 const idleTimer = setInterval(() => {
   if (sseClients.size === 0 && Date.now() - lastActivityAt > IDLE_SHUTDOWN_MS) {
     clearInterval(idleTimer);
+    if (dbWatchTimer) clearInterval(dbWatchTimer);
     server.close(() => process.exit(0));
   }
 }, 60 * 1000);
 idleTimer.unref();
+
+// Read-only auto-watcher on OpenCode v2.4+ opencode.db (session_v2) so Virtual Office updates live even without explicit swarm_post calls
+const seenSubagentState = new Map();
+function agentZoneFor(agentName) {
+  const n = String(agentName || "").toLowerCase();
+  if (n.includes("explor")) return "research";
+  if (n.includes("vision")) return "vision";
+  if (n.includes("audit")) return "audit";
+  if (n.includes("build") || n.includes("exec")) return "dev";
+  return "hq";
+}
+
+function pollOpenCodeDb() {
+  if (!DatabaseSync || !fs.existsSync(OPENCODE_DB)) return;
+  let db;
+  try {
+    db = new DatabaseSync(OPENCODE_DB, { readOnly: true });
+    const cutoff = Date.now() - 10 * 60 * 1000;
+    const rows = db
+      .prepare(
+        "SELECT id, parent_id, title, directory, agent, model, idle_outcome, time_busy, time_idle, time_updated FROM session_v2 WHERE time_updated > ? ORDER BY time_updated DESC LIMIT 16"
+      )
+      .all(cutoff);
+    for (const r of rows) {
+      const isBusy = Number(r.time_busy || 0) > Number(r.time_idle || 0);
+      const state = isBusy ? "working" : r.idle_outcome === "failed" ? "blocked" : r.idle_outcome === "succeeded" ? "done" : "idle";
+      const sig = `${state}:${r.title}:${r.time_updated}`;
+      if (seenSubagentState.get(r.id) === sig) continue;
+      seenSubagentState.set(r.id, sig);
+
+      const agentKey = r.parent_id ? String(r.agent || "builder").toLowerCase() : "coordinator";
+      let modelStr = "";
+      try {
+        const m = JSON.parse(r.model || "{}");
+        modelStr = m.providerID && m.id ? `${m.providerID}/${m.id}` : "";
+      } catch {}
+      const sessionSlug = r.directory ? path.basename(r.directory).replace(/[^a-zA-Z0-9._-]/g, "-") : undefined;
+      store.updateAgent({
+        sessionId: sessionSlug,
+        name: agentKey,
+        state,
+        zone: agentZoneFor(agentKey),
+        model: modelStr || undefined,
+        task: r.title || agentKey,
+        bubble: isBusy ? `Sedang mengerjakan: ${r.title}` : state === "done" ? `[done] ${r.title}` : state === "blocked" ? `[blocked] ${r.title}` : "",
+      });
+    }
+  } catch {
+    // Ignore transient SQLite WAL lock errors cleanly
+  } finally {
+    try {
+      db?.close();
+    } catch {}
+  }
+}
+
+const dbWatchTimer = DatabaseSync ? setInterval(pollOpenCodeDb, 2500) : null;
+if (dbWatchTimer) dbWatchTimer.unref();
 
 store.on("change", (evt) => {
   touchActivity();

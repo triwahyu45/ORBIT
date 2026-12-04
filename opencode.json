@@ -156,6 +156,11 @@
       "command": ["node", "__ORBIT_DIR__/orbit-memory/mcp-server.mjs"],
       "enabled": true
     },
+    "orbit-web": {
+      "type": "local",
+      "command": ["node", "__ORBIT_DIR__/orbit-web/mcp-server.mjs"],
+      "enabled": true
+    },
     "context7": {
       "type": "remote",
       "url": "https://mcp.context7.com/mcp",

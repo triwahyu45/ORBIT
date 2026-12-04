@@ -14,6 +14,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "modelfiles") | 
 New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "commands") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "orbit-swarm\public") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "orbit-memory") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "orbit-web") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "references") | Out-Null
 
 # Backup existing config if present
@@ -33,6 +34,7 @@ Copy-Item (Join-Path $ScriptDir "modelfiles\*") (Join-Path $TargetDir "modelfile
 Copy-Item (Join-Path $ScriptDir "commands\*") (Join-Path $TargetDir "commands") -Force
 Copy-Item (Join-Path $ScriptDir "orbit-swarm\*") (Join-Path $TargetDir "orbit-swarm") -Recurse -Force
 Copy-Item (Join-Path $ScriptDir "orbit-memory\*") (Join-Path $TargetDir "orbit-memory") -Recurse -Force
+Copy-Item (Join-Path $ScriptDir "orbit-web\*") (Join-Path $TargetDir "orbit-web") -Recurse -Force
 Copy-Item (Join-Path $ScriptDir "references\*") (Join-Path $TargetDir "references") -Recurse -Force
 
 if (Get-Command npm -ErrorAction SilentlyContinue) {

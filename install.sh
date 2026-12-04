@@ -4,7 +4,7 @@ set -euo pipefail
 TARGET_DIR="${HOME}/.config/opencode"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-mkdir -p "${TARGET_DIR}/plugins" "${TARGET_DIR}/modelfiles" "${TARGET_DIR}/commands" "${TARGET_DIR}/orbit-swarm/public" "${TARGET_DIR}/orbit-memory" "${TARGET_DIR}/references"
+mkdir -p "${TARGET_DIR}/plugins" "${TARGET_DIR}/modelfiles" "${TARGET_DIR}/commands" "${TARGET_DIR}/orbit-swarm/public" "${TARGET_DIR}/orbit-memory" "${TARGET_DIR}/orbit-web" "${TARGET_DIR}/references"
 
 if [ -f "${TARGET_DIR}/opencode.json" ]; then
   STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -20,6 +20,7 @@ cp "${SCRIPT_DIR}/modelfiles/"* "${TARGET_DIR}/modelfiles/"
 cp "${SCRIPT_DIR}/commands/"* "${TARGET_DIR}/commands/"
 cp -R "${SCRIPT_DIR}/orbit-swarm/"* "${TARGET_DIR}/orbit-swarm/"
 cp -R "${SCRIPT_DIR}/orbit-memory/"* "${TARGET_DIR}/orbit-memory/"
+cp -R "${SCRIPT_DIR}/orbit-web/"* "${TARGET_DIR}/orbit-web/"
 cp -R "${SCRIPT_DIR}/references/"* "${TARGET_DIR}/references/"
 
 if command -v npm >/dev/null 2>&1; then
