@@ -23,6 +23,7 @@ const CLOUD_PROVIDERS = ["inferway", "nvidia", "opencode", "openrouter", "google
 
 const FALLBACK_CHAINS: Record<string, ModelRef[]> = {
   orchestrator: [
+    { providerID: "nvidia", modelID: "minimaxai/minimax-m3.1-flash" },
     { providerID: "nvidia", modelID: "nvidia/nemotron-3-ultra-550b-a55b" },
     { providerID: "nvidia", modelID: "poolside/laguna-xs-2.1" },
     { providerID: "nvidia", modelID: "mistralai/mistral-large-4-1t-a52b" },
@@ -35,6 +36,7 @@ const FALLBACK_CHAINS: Record<string, ModelRef[]> = {
   ],
   plan: [
     { providerID: "nvidia", modelID: "nvidia/nemotron-3-ultra-550b-a55b" },
+    { providerID: "nvidia", modelID: "minimaxai/minimax-m3.1-flash" },
     { providerID: "nvidia", modelID: "poolside/laguna-xs-2.1" },
     { providerID: "nvidia", modelID: "mistralai/mistral-large-4-1t-a52b" },
     { providerID: "openrouter", modelID: "nvidia/nemotron-3-ultra-550b-a55b:free" },

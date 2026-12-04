@@ -10,8 +10,8 @@ ORBIT brings the Google Antigravity workflow into [OpenCode](https://opencode.ai
 
 | Agent | Role | Primary Model (`$0` NVIDIA NIM) | Fallback Chain |
 | :--- | :--- | :--- | :--- |
-| **`orchestrator`** *(default)* | Parallel multi-agent coordinator | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | Laguna XS 2.1 → Mistral 1T → DeepSeek Free → OpenRouter → HY4 → Gemini → `ollama/planner-cpu` |
-| **`plan`** | Read-only architecture & planning | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | Laguna XS 2.1 → Mistral 1T → OpenRouter → Beam Free → Gemini → `ollama/planner-cpu` |
+| **`orchestrator`** *(default)* | Parallel multi-agent coordinator | `nvidia/minimaxai/minimax-m3.1-flash` | Nemotron 3 Ultra 550B → Laguna XS 2.1 → Mistral 1T → DeepSeek Free → OpenRouter → HY4 → Gemini → `ollama/planner-cpu` |
+| **`plan`** | Read-only architecture & planning | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | MiniMax M3.1 Flash → Laguna XS 2.1 → Mistral 1T → OpenRouter → Beam Free → Gemini → `ollama/planner-cpu` |
 | **`auditor`** | Fresh-context critic (`PASS`/`REVISE`) | `nvidia/poolside/laguna-xs-2.1` | Nemotron 3 Ultra 550B → Beam Free → OpenRouter → Gemini → `ollama/planner-cpu` |
 | **`explorer`** | Fast read-only codebase recon | `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` | Flint 40B Free → Gemini → `ollama/executor-gpu` |
 | **`vision`** | Multimodal (image/video/audio) | `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | Nemotron 3 Nano Omni 30B → MiMo Free → Gemini → `ollama/vision-gpu` |
