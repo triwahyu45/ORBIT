@@ -516,4 +516,8 @@ export const AntigravityEnginePlugin: Plugin = async ({ client, directory }) => 
   };
 };
 
-export default AntigravityEnginePlugin;
+export default {
+  id: "antigravity-engine",
+  server: AntigravityEnginePlugin,
+  setup: AntigravityEnginePlugin,
+};

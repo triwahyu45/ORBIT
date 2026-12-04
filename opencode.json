@@ -1,6 +1,5 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugin": ["./plugins/antigravity-engine.ts"],
   "model": "nvidia/minimaxai/minimax-m3.1-flash",
   "provider": {
     "nvidia": {
