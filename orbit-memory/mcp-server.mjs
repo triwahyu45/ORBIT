@@ -1,24 +1,41 @@
 #!/usr/bin/env node
 /**
- * ORBIT Local Memory & Antigravity Recall MCP Server (stdio JSON-RPC 2.0)
- * 100% LOCAL & OFFLINE — uses local SQLite FTS5 (ag_recall.py) + local lessons.jsonl.
- * ZERO Antigravity API calls, ZERO cloud quota used.
+ * ORBIT Living Brain & Local Memory MCP Server (stdio JSON-RPC 2.0)
+ * 100% LOCAL & OFFLINE — zero cloud quota:
+ *  - Antigravity 590-chat SQLite FTS5 recall (ag_recall.py)
+ *  - OpenCode own chat history search (opencode.db read-only via node:sqlite)
+ *  - Persistent auto-learning User Profile (local-memory/user-profile.md)
+ *  - Deduplicated technical lessons log (local-memory/lessons.jsonl)
  */
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import readline from "node:readline";
 import { execFileSync } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
 
 const HOME = os.homedir();
 const MEMORY_DIR = process.env.ORBIT_MEMORY_DIR || path.join(HOME, ".config", "opencode", "local-memory");
 const LESSONS_FILE = path.join(MEMORY_DIR, "lessons.jsonl");
+const PROFILE_FILE = path.join(MEMORY_DIR, "user-profile.md");
+const INBOX_FILE = path.join(MEMORY_DIR, "corrections-inbox.jsonl");
+const OPENCODE_DB =
+  process.env.ORBIT_OPENCODE_DB || path.join(HOME, ".local", "share", "opencode", "opencode.db");
 const AG_RECALL_SCRIPT =
   process.env.ORBIT_AG_RECALL_SCRIPT ||
   path.join(HOME, ".gemini", "config", "skills", "antigravity-recall", "scripts", "ag_recall.py");
 const PYTHON_BIN = process.env.ORBIT_PYTHON || "python";
 
-const SECRET_RE = /(?:ghp_[A-Za-z0-9]{15,}|github_pat_[A-Za-z0-9_]{15,}|nvapi-[A-Za-z0-9_-]{15,}|AIza[0-9A-Za-z_-]{25,}|sk-[A-Za-z0-9]{18,}|sk_user_[A-Za-z0-9_-]{10,})/g;
+const SECRET_RE =
+  /(?:ghp_[A-Za-z0-9]{15,}|github_pat_[A-Za-z0-9_]{15,}|nvapi-[A-Za-z0-9_-]{15,}|AIza[0-9A-Za-z_-]{25,}|sk-[A-Za-z0-9]{18,}|sk_user_[A-Za-z0-9_-]{10,})/g;
+
+const DEFAULT_PROFILE = `# User Profile & Learned Preferences (Local Only — Never Push to GitHub)
+
+## Communication & Working Style
+- Concise, direct, evidence-first responses.
+
+## Learned Preferences & Corrections
+`;
 
 function redact(text) {
   return String(text || "").replace(SECRET_RE, "[REDACTED_SECRET]");
@@ -26,6 +43,13 @@ function redact(text) {
 
 function ensureMemoryDir() {
   fs.mkdirSync(MEMORY_DIR, { recursive: true });
+}
+
+function ensureProfileFile() {
+  ensureMemoryDir();
+  if (!fs.existsSync(PROFILE_FILE)) {
+    fs.writeFileSync(PROFILE_FILE, DEFAULT_PROFILE, "utf8");
+  }
 }
 
 function runAgRecall(args) {
@@ -64,14 +88,27 @@ function loadLessons() {
     .filter(Boolean);
 }
 
+function normKey(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 function saveLesson({ topic, mistake, verifiedFix, tags = [] }) {
   ensureMemoryDir();
+  const cleanTopic = redact(topic).slice(0, 140);
+  const cleanMistake = redact(mistake).slice(0, 400);
+  const cleanFix = redact(verifiedFix).slice(0, 600);
+  const all = loadLessons();
+  const sig = `${normKey(cleanTopic)}::${normKey(cleanFix).slice(0, 80)}`;
+  const existing = all.find((x) => `${normKey(x.topic)}::${normKey(x.verifiedFix).slice(0, 80)}` === sig);
+  if (existing) {
+    return { ...existing, deduplicated: true };
+  }
   const entry = {
     id: `mem_${Date.now().toString(36)}`,
     ts: new Date().toISOString(),
-    topic: redact(topic).slice(0, 140),
-    mistake: redact(mistake).slice(0, 400),
-    verifiedFix: redact(verifiedFix).slice(0, 600),
+    topic: cleanTopic,
+    mistake: cleanMistake,
+    verifiedFix: cleanFix,
     tags: Array.isArray(tags) ? tags.slice(0, 8).map((t) => String(t).slice(0, 32)) : [],
   };
   fs.appendFileSync(LESSONS_FILE, JSON.stringify(entry) + "\n", "utf8");
@@ -95,15 +132,191 @@ function searchLessons(query, limit = 8) {
   return scored.slice(0, limit).map((x) => x.item);
 }
 
+function learnProfilePreference({ rule, category = "preference" }) {
+  ensureProfileFile();
+  const cleanRule = redact(String(rule || "").replace(/\s+/g, " ").trim()).slice(0, 260);
+  if (!cleanRule) throw new Error("rule must be non-empty");
+  const date = new Date().toISOString().slice(0, 10);
+  const tag = category && category !== "preference" ? `[${redact(category).slice(0, 20)}] ` : "";
+  const bullet = `- [${date}] ${tag}${cleanRule}`;
+
+  let content = fs.readFileSync(PROFILE_FILE, "utf8");
+  const marker = "## Learned Preferences & Corrections";
+  if (!content.includes(marker)) {
+    content = content.trimEnd() + `\n\n${marker}\n`;
+  }
+  const [head, tailRaw = ""] = content.split(marker);
+  const lines = tailRaw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("- "));
+
+  const newKey = normKey(cleanRule);
+  const dup = lines.find((l) => {
+    const body = normKey(l.replace(/^-\s*\[\d{4}-\d{2}-\d{2}\]\s*(?:\[[^\]]+\]\s*)?/, ""));
+    return body === newKey || (body.length > 24 && (body.includes(newKey) || newKey.includes(body)));
+  });
+  if (dup) {
+    return { ok: true, deduplicated: true, entry: dup, totalLearned: lines.length };
+  }
+
+  lines.push(bullet);
+  const capped = lines.slice(-22); // Keep profile compact forever
+  const updated = `${head.trimEnd()}\n\n${marker}\n${capped.join("\n")}\n`;
+  fs.writeFileSync(PROFILE_FILE, updated, "utf8");
+  return { ok: true, deduplicated: false, entry: bullet, totalLearned: capped.length };
+}
+
+function readProfileSummary() {
+  ensureProfileFile();
+  const profile = redact(fs.readFileSync(PROFILE_FILE, "utf8")).slice(0, 4000);
+  const recentLessons = loadLessons().slice(-6).reverse();
+  let inboxCount = 0;
+  try {
+    if (fs.existsSync(INBOX_FILE)) {
+      inboxCount = fs.readFileSync(INBOX_FILE, "utf8").split(/\r?\n/).filter(Boolean).length;
+    }
+  } catch {}
+  let opencodeSessions = 0;
+  try {
+    if (fs.existsSync(OPENCODE_DB)) {
+      const db = new DatabaseSync(OPENCODE_DB, { readOnly: true });
+      opencodeSessions = Number(db.prepare("SELECT COUNT(*) as c FROM session_v2 WHERE parent_id IS NULL").get()?.c || 0);
+      db.close();
+    }
+  } catch {}
+  return { profile, recentLessons, pendingInboxSignals: inboxCount, opencodeSessions };
+}
+
+function searchOpenCodeHistory({ query = "", directory = "", limit = 8 }) {
+  if (!fs.existsSync(OPENCODE_DB)) {
+    return { error: `OpenCode DB not found at ${OPENCODE_DB}`, sessions: [] };
+  }
+  const lim = Math.min(Math.max(Number(limit) || 8, 1), 20);
+  const q = String(query || "").trim();
+  const dirFilter = String(directory || "").trim().replace(/\\/g, "/").toLowerCase();
+  const db = new DatabaseSync(OPENCODE_DB, { readOnly: true });
+  try {
+    if (!q) {
+      const rows = db
+        .prepare(
+          `SELECT id, title, directory, time_updated
+           FROM session_v2
+           WHERE parent_id IS NULL
+           ORDER BY time_updated DESC
+           LIMIT 40`
+        )
+        .all();
+      const filtered = rows
+        .filter((r) => !dirFilter || String(r.directory || "").replace(/\\/g, "/").toLowerCase().includes(dirFilter))
+        .slice(0, lim)
+        .map((r) => ({
+          sessionId: r.id,
+          title: redact(r.title || "(untitled)"),
+          directory: r.directory || "",
+          updatedAt: r.time_updated ? new Date(r.time_updated).toISOString() : "",
+        }));
+      return { mode: "recent", count: filtered.length, sessions: filtered };
+    }
+
+    const terms = q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 4);
+    const primary = `%${terms[0]}%`;
+    const rows = db
+      .prepare(
+        `SELECT s.id, s.title, s.directory, s.time_updated, p.data, p.time_created
+         FROM session_part p
+         JOIN session_v2 s ON s.id = p.session_id
+         WHERE s.parent_id IS NULL
+           AND (lower(s.title) LIKE ? OR (p.data LIKE '%"type":"text"%' AND lower(p.data) LIKE ?))
+         ORDER BY p.time_created DESC
+         LIMIT 250`
+      )
+      .all(primary, primary);
+
+    const bySession = new Map();
+    for (const r of rows) {
+      if (dirFilter && !String(r.directory || "").replace(/\\/g, "/").toLowerCase().includes(dirFilter)) continue;
+      let txt = "";
+      try {
+        const j = JSON.parse(r.data);
+        if (j.type === "text") txt = String(j.text || "");
+      } catch {}
+      const hay = `${r.title || ""} ${txt}`.toLowerCase();
+      if (!terms.every((t) => hay.includes(t))) continue;
+
+      if (!bySession.has(r.id)) {
+        bySession.set(r.id, {
+          sessionId: r.id,
+          title: redact(r.title || "(untitled)"),
+          directory: r.directory || "",
+          updatedAt: r.time_updated ? new Date(r.time_updated).toISOString() : "",
+          snippets: [],
+        });
+      }
+      const entry = bySession.get(r.id);
+      if (txt && entry.snippets.length < 3) {
+        const idx = txt.toLowerCase().indexOf(terms[0]);
+        const start = Math.max(0, idx - 80);
+        const snip = redact(txt.slice(start, start + 260).replace(/\s+/g, " ").trim());
+        if (snip && !entry.snippets.includes(snip)) entry.snippets.push(snip);
+      }
+      if (bySession.size >= lim) break;
+    }
+
+    const sessions = Array.from(bySession.values());
+    return { mode: "search", query: q, count: sessions.length, sessions };
+  } finally {
+    db.close();
+  }
+}
+
 const TOOLS = [
   {
-    name: "recall_search",
+    name: "profile_read",
     description:
-      "Search the user's local Antigravity chat corpus (SQLite FTS5, 100% local/offline, 0 Antigravity API tokens) for prior work, fixes, or setups before rebuilding from scratch.",
+      "Read the user's living profile (communication style, domains, hard boundaries, learned preferences & corrections) plus latest technical lessons.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "profile_learn",
+    description:
+      "AUTOMATICALLY persist a newly observed user preference, habit, or correction into local-memory/user-profile.md (deduplicated, secret-redacted, auto-injected into every future chat). Call this automatically whenever the user corrects you or states how they like things done — do not wait for /learn.",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Keywords to search in local chat index" },
+        rule: {
+          type: "string",
+          description: "Concise 1-sentence preference or correction (e.g. 'Always name new video folders with underscores and zero spaces')",
+        },
+        category: {
+          type: "string",
+          description: "Optional short category: preference | correction | workflow | style | boundary",
+        },
+      },
+      required: ["rule"],
+    },
+  },
+  {
+    name: "opencode_history_search",
+    description:
+      "Search the user's OWN past OpenCode chat history directly from local opencode.db (100% offline, 0 tokens). Leave query empty to list most recent OpenCode sessions (optionally filtered by workspace directory).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Keywords to search across OpenCode chat titles and messages (empty = list recent chats)" },
+        directory: { type: "string", description: "Optional workspace path substring filter (e.g. 'MyWorkspace')" },
+        limit: { type: "number", description: "Max sessions to return (default 8, max 20)" },
+      },
+    },
+  },
+  {
+    name: "recall_search",
+    description:
+      "Search the user's local Antigravity chat corpus (590+ chats, SQLite FTS5, 100% offline, 0 Antigravity tokens) for prior work, fixes, or setups before rebuilding from scratch.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Keywords to search in local Antigravity chat index" },
         limit: { type: "number", description: "Max results (default 5, max 15)" },
       },
       required: ["query"],
@@ -135,7 +348,7 @@ const TOOLS = [
   {
     name: "memory_save",
     description:
-      "Persist a newly verified bug fix, pitfall, or user preference into local shared memory (~/.config/opencode/local-memory/lessons.jsonl). Secrets are auto-redacted.",
+      "Persist a newly verified technical bug fix or pitfall into local shared memory (~/.config/opencode/local-memory/lessons.jsonl). Auto-deduplicated & secret-redacted; latest lessons are auto-injected into future chats.",
     inputSchema: {
       type: "object",
       properties: {
@@ -149,7 +362,7 @@ const TOOLS = [
   },
   {
     name: "memory_search",
-    description: "Search locally persisted ORBIT lessons/fixes from previous sessions before debugging.",
+    description: "Search locally persisted ORBIT technical lessons/fixes from previous sessions before debugging.",
     inputSchema: {
       type: "object",
       properties: {
@@ -166,6 +379,16 @@ function send(msg) {
 
 function handleCall(name, args = {}) {
   switch (name) {
+    case "profile_read":
+      return JSON.stringify(readProfileSummary(), null, 2);
+    case "profile_learn":
+      return JSON.stringify(learnProfilePreference({ rule: args.rule, category: args.category || "preference" }), null, 2);
+    case "opencode_history_search":
+      return JSON.stringify(
+        searchOpenCodeHistory({ query: args.query || "", directory: args.directory || "", limit: args.limit || 8 }),
+        null,
+        2
+      );
     case "recall_search": {
       const n = String(Math.min(Math.max(Number(args.limit) || 5, 1), 15));
       return runAgRecall(["search", String(args.query || ""), "-n", n]);
@@ -216,7 +439,7 @@ rl.on("line", (line) => {
         result: {
           protocolVersion: params?.protocolVersion || "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "orbit-memory", version: "2.0.0" },
+          serverInfo: { name: "orbit-memory", version: "2.3.0" },
         },
       });
     } else if (method === "tools/list") {

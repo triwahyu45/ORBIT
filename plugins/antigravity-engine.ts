@@ -1,12 +1,15 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 /**
- * ORBIT v2 Native OpenCode v2.4+ Plugin (Antigravity Engine)
+ * ORBIT v2.3 Native OpenCode v2.4+ Plugin (Antigravity Living Brain Engine)
  * Uses OpenCode v2.4+ PluginModule contract: { id, setup(ctx) }.
- * - Native free DuckDuckGo websearch provider (replaces broken HTTP 402 default websearch)
- * - Native tool.hook("execute.before") safety gates (blocks service.json/.env reads, destructive commands, secret leaks)
- * - Automatic WORKSPACE_STATE.md grounding + multi-cloud NVIDIA NIM -> Ollama failover via ctx.event.subscribe
+ * - Native free Bing RSS websearch provider (replaces broken HTTP 402 default websearch)
+ * - Native tool.hook("execute.before") safety & cleanliness gates
+ * - Living Brain: auto-injects local user-profile.md + lessons.jsonl + recent OpenCode workspace sessions at Turn 1 & post-compaction
+ * - Auto-Learn Detector: captures user corrections/preferences automatically without waiting for /learn
+ * - Multi-cloud NVIDIA NIM -> Ollama failover via ctx.event.subscribe
  */
 
 type ModelRef = { providerID: string; modelID: string };
@@ -169,11 +172,177 @@ function readWorkspaceState(dir: string | undefined): string | null {
   }
 }
 
+const HOME_DIR = os.homedir();
+const ORBIT_MEM_DIR = process.env.ORBIT_MEMORY_DIR || path.join(HOME_DIR, ".config", "opencode", "local-memory");
+const PROFILE_PATH = path.join(ORBIT_MEM_DIR, "user-profile.md");
+const LESSONS_PATH = path.join(ORBIT_MEM_DIR, "lessons.jsonl");
+const INBOX_PATH = path.join(ORBIT_MEM_DIR, "corrections-inbox.jsonl");
+const OPENCODE_DB_PATH =
+  process.env.ORBIT_OPENCODE_DB || path.join(HOME_DIR, ".local", "share", "opencode", "opencode.db");
+
+const CORRECTION_SIGNAL_RE =
+  /\b(?:harusnya|jangan|kok\s+gak|kok\s+malah|bukan\s+gitu|salah|kenapa\s+kamu|biasanya\s+aku|aku\s+lebih\s+suka|ingat\s+ya|selalu\s+pakai|gak\s+usah|otomatis\s+learn|never\s+do|stop\s+doing|always\s+use|from\s+now\s+on|next\s+time)\b/i;
+
+function redactSecrets(text: string): string {
+  let out = String(text || "");
+  for (const pat of SECRET_PATTERNS) {
+    out = out.replace(new RegExp(pat.source, "g"), "[REDACTED_SECRET]");
+  }
+  return out;
+}
+
+async function openReadOnlyDb(): Promise<any | null> {
+  if (!fs.existsSync(OPENCODE_DB_PATH)) return null;
+  try {
+    const mod: any = await import("bun:sqlite");
+    if (mod?.Database) return new mod.Database(OPENCODE_DB_PATH, { readonly: true });
+  } catch {}
+  try {
+    const mod: any = await import("node:sqlite");
+    if (mod?.DatabaseSync) return new mod.DatabaseSync(OPENCODE_DB_PATH, { readOnly: true });
+  } catch {}
+  return null;
+}
+
+async function readRecentOpenCodeSessions(dir: string | undefined, excludeSessionId?: string): Promise<string[]> {
+  let db: any = null;
+  try {
+    db = await openReadOnlyDb();
+    if (!db) return [];
+    const rows: any[] = db
+      .prepare(
+        `SELECT id, title, directory, time_updated
+         FROM session_v2
+         WHERE parent_id IS NULL
+         ORDER BY time_updated DESC
+         LIMIT 25`
+      )
+      .all();
+    const normDir = String(dir || "").replace(/\\/g, "/").toLowerCase();
+    const sameDir = normDir
+      ? rows.filter((r) => r.id !== excludeSessionId && String(r.directory || "").replace(/\\/g, "/").toLowerCase() === normDir)
+      : [];
+    const pick = (sameDir.length ? sameDir : rows.filter((r) => r.id !== excludeSessionId)).slice(0, 5);
+    return pick.map((r) => {
+      const dt = r.time_updated ? new Date(r.time_updated).toISOString().slice(0, 10) : "";
+      return `- [${dt}] ${redactSecrets(r.title || "(untitled)").slice(0, 90)} (id=${r.id})`;
+    });
+  } catch {
+    return [];
+  } finally {
+    try { db?.close?.(); } catch {}
+  }
+}
+
+async function buildLivingBrainBlock(dir: string | undefined, sessionID?: string): Promise<string> {
+  const parts: string[] = [];
+  try {
+    if (fs.existsSync(PROFILE_PATH)) {
+      const prof = redactSecrets(fs.readFileSync(PROFILE_PATH, "utf8").trim()).slice(0, 3800);
+      if (prof) parts.push(`<user-profile>\n${prof}\n</user-profile>`);
+    }
+  } catch {}
+
+  try {
+    if (fs.existsSync(LESSONS_PATH)) {
+      const seen = new Set<string>();
+      const lessons = fs
+        .readFileSync(LESSONS_PATH, "utf8")
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+        .filter(Boolean)
+        .reverse()
+        .filter((x: any) => {
+          const k = `${x.topic}::${String(x.verifiedFix || "").slice(0, 60)}`.toLowerCase();
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        })
+        .slice(0, 8)
+        .map((x: any) => `- [${x.topic}] ${redactSecrets(x.verifiedFix || "").slice(0, 200)}`);
+      if (lessons.length) parts.push(`<recent-lessons>\n${lessons.join("\n")}\n</recent-lessons>`);
+    }
+  } catch {}
+
+  const recentSessions = await readRecentOpenCodeSessions(dir, sessionID);
+  if (recentSessions.length) {
+    parts.push(
+      `<recent-opencode-sessions hint="Use orbit-memory opencode_history_search to inspect details of any past OpenCode chat">\n${recentSessions.join("\n")}\n</recent-opencode-sessions>`
+    );
+  }
+
+  if (!parts.length) return "";
+  return [
+    "<orbit-living-brain>",
+    "Internal persistent memory (NEVER quote these XML tags to the user). Auto-learn law: whenever the user corrects you or states a preference/habit, AUTOMATICALLY call `profile_learn` or `memory_save` after resolving their request — do NOT wait for `/learn`.",
+    ...parts,
+    "</orbit-living-brain>",
+  ].join("\n");
+}
+
+function recordCorrectionInbox(sessionID: string, userText: string): boolean {
+  const clean = redactSecrets(String(userText || "").replace(/\s+/g, " ").trim()).slice(0, 280);
+  if (clean.length < 10 || !CORRECTION_SIGNAL_RE.test(clean)) return false;
+  try {
+    fs.mkdirSync(ORBIT_MEM_DIR, { recursive: true });
+    let existing: any[] = [];
+    if (fs.existsSync(INBOX_PATH)) {
+      existing = fs
+        .readFileSync(INBOX_PATH, "utf8")
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+        .filter(Boolean);
+    }
+    const sig = clean.toLowerCase().slice(0, 90);
+    if (existing.some((e) => String(e.text || "").toLowerCase().slice(0, 90) === sig)) return false;
+    existing.push({ ts: new Date().toISOString(), sessionID, text: clean });
+    const capped = existing.slice(-30);
+    fs.writeFileSync(INBOX_PATH, capped.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function getLatestUserMessageText(sessionID: string): Promise<{ key: string; text: string } | null> {
+  let db: any = null;
+  try {
+    db = await openReadOnlyDb();
+    if (!db) return null;
+    const rows: any[] = db
+      .prepare(
+        `SELECT m.seq, p.data
+         FROM session_message m
+         JOIN session_part p ON p.message_id = m.id
+         WHERE m.session_id = ? AND m.data LIKE '%"role":"user"%' AND p.data LIKE '%"type":"text"%'
+         ORDER BY m.seq DESC
+         LIMIT 2`
+      )
+      .all(sessionID);
+    for (const r of rows) {
+      try {
+        const j = JSON.parse(r.data);
+        if (j.type === "text" && j.text) {
+          return { key: `${sessionID}:${r.seq}`, text: String(j.text) };
+        }
+      } catch {}
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    try { db?.close?.(); } catch {}
+  }
+}
+
 export async function setupAntigravityEngine(ctx: any) {
   const cooldowns = new Map<string, number>();
   const failoverCounts = new Map<string, number>();
   const groundedSessions = new Set<string>();
   const sessionSkills = new Map<string, Set<string>>();
+  const scannedUserMsgs = new Set<string>();
 
   // 1. Replace broken HTTP 402 built-in websearch with 100% free Bing RSS provider
   try {
@@ -212,6 +381,15 @@ export async function setupAntigravityEngine(ctx: any) {
           if (!sessionSkills.has(sid)) sessionSkills.set(sid, new Set());
           sessionSkills.get(sid)!.add(skillId);
         }
+      }
+      if ((toolName.includes("profile_learn") || toolName.includes("memory_save")) && sid) {
+        try {
+          await ctx?.session?.instructions?.entry?.put?.({
+            sessionID: sid,
+            key: "orbit-auto-learn",
+            value: "",
+          });
+        } catch {}
       }
       if (toolName === "read") {
         const fp = String(input.filePath ?? input.path ?? "");
@@ -278,7 +456,7 @@ export async function setupAntigravityEngine(ctx: any) {
       const data = event?.data ?? event?.properties ?? {};
       const sessionID = data?.sessionID || data?.id;
 
-      if (sessionID && !groundedSessions.has(sessionID) && type.startsWith("session.")) {
+      if (sessionID && !groundedSessions.has(sessionID) && (type.startsWith("session.") || type.startsWith("message."))) {
         groundedSessions.add(sessionID);
         const autoSkills = detectWorkspaceSkills(dir);
         if (autoSkills.length) {
@@ -286,6 +464,8 @@ export async function setupAntigravityEngine(ctx: any) {
           for (const sk of autoSkills) sessionSkills.get(sessionID)!.add(sk);
         }
         const blocks: string[] = [];
+        const brainBlock = await buildLivingBrainBlock(dir, sessionID);
+        if (brainBlock) blocks.push(brainBlock);
         if (autoSkills.length) {
           blocks.push(`<auto-skill-routing>Detected workspace domain skills: ${autoSkills.join(", ")}. Automatically invoke the \`skill\` tool for the matching skill(s) before coding/rendering without waiting for the user to type a slash command.</auto-skill-routing>`);
         }
@@ -300,6 +480,24 @@ export async function setupAntigravityEngine(ctx: any) {
               value: blocks.join("\n"),
             });
           } catch {}
+        }
+      }
+
+      // Automatic Correction & User-Preference Capture (Zero manual /learn needed)
+      if (sessionID && (type.startsWith("message.") || type === "session.updated" || type === "session.status")) {
+        const latest = await getLatestUserMessageText(sessionID);
+        if (latest && !scannedUserMsgs.has(latest.key)) {
+          scannedUserMsgs.add(latest.key);
+          if (scannedUserMsgs.size > 200) scannedUserMsgs.clear();
+          if (recordCorrectionInbox(sessionID, latest.text)) {
+            try {
+              await ctx?.session?.instructions?.entry?.put?.({
+                sessionID,
+                key: "orbit-auto-learn",
+                value: `<auto-learn-trigger>The user's latest message contains a correction or recurring preference. AFTER resolving their request, AUTOMATICALLY call \`orbit-memory\` \`profile_learn\` (for user habit/style/boundary) or \`memory_save\` (for technical bug fix) with 1 concise sentence — do NOT wait for the user to run /learn.</auto-learn-trigger>`,
+              });
+            } catch {}
+          }
         }
       }
 
@@ -327,6 +525,7 @@ export async function setupAntigravityEngine(ctx: any) {
 
       if (type === "session.compaction.ended" && sessionID) {
         const freshWs = readWorkspaceState(dir);
+        const freshBrain = await buildLivingBrainBlock(dir, sessionID);
         const activeSkills = Array.from(sessionSkills.get(sessionID) ?? []);
         const restoreLines = [
           "<post-compaction-restore>",
@@ -336,6 +535,7 @@ export async function setupAntigravityEngine(ctx: any) {
             ? `- MANDATORY: Re-load these active skills via the \`skill\` tool before editing/rendering: ${activeSkills.join(", ")}.`
             : "- MANDATORY: Before editing/rendering, re-load the active domain flagship skill(s) via the `skill` tool (compaction wiped prior SKILL.md bodies).",
           dir ? `- Active verified workspace root: ${dir}` : "",
+          freshBrain ? `\n${freshBrain}` : "",
           freshWs ? `\n<workspace-state source=".agents/WORKSPACE_STATE.md">\n${freshWs}\n</workspace-state>` : "",
           "</post-compaction-restore>",
         ].filter(Boolean).join("\n");
