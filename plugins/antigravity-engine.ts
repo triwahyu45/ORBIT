@@ -41,6 +41,11 @@ const DESTRUCTIVE_BASH_RE = [
 const SENSITIVE_FILE_RE = /(?:^|[/\\])(?:service\.json|\.env(?:\.[^/\\]+)?)$/i;
 const SENSITIVE_BASH_READ_RE = /\bservice\.json\b/i;
 const PUBLIC_UPLOAD_HOST_RE = /\b(?:tmpfiles\.org|0x0\.st|file\.io|transfer\.sh|catbox\.moe|litterbox\.catbox\.moe)\b/i;
+// Bare-filename writes (no folder) from shell scripts land in the session workspace ROOT -> clutter.
+const BARE_WRITE_RE = /(?:\.save|imwrite|savefig|to_csv|to_json|to_parquet|write_text|write_bytes|copyfile|copy2)\s*\(\s*(?:[^,()]*,\s*)?[rfb]{0,2}['"]([^'"\\/:]+\.[A-Za-z0-9]{2,5})['"]|\bopen\s*\(\s*[rfb]{0,2}['"]([^'"\\/:]+\.[A-Za-z0-9]{2,5})['"]\s*,\s*['"][wax]|(?:Out-File|Set-Content|Add-Content)\s+(?:-(?:FilePath|Path|LiteralPath)\s+)?['"]?([^\s'"\\/:]+\.[A-Za-z0-9]{2,5})|(?:^|[^>&0-9])>{1,2}\s*['"]?([^\s'"\\/:|&]+\.[A-Za-z0-9]{2,5})/i;
+const CHDIR_RE = /(?:^|[;&|\n]\s*)(?:cd|Set-Location|pushd|Push-Location)\s+\S|os\.chdir\(|--cwd\b/i;
+const LOOSE_MEDIA_EXT_RE = /\.(?:png|jpe?g|webp|gif|bmp|mp4|mov|webm|mkv|wav|mp3|m4a|npy|npz|pkl|csv|tmp|log)$/i;
+
 const POLLING_GET_CONTENT_RE = /\b(?:Get-Content|gc)\b[^\n]*(?:sh_[a-z0-9_]+\.out|\\Temp\\|-Wait\b|-Tail\b|\.out\b|\.log\b)/i;
 const SLEEP_POLL_RE = /(?:time\.sleep\s*\(\s*\d+|\bStart-Sleep\b|\btimeout\s+\/t\s+\d+|\bsleep\s+\d+)/i;
 
@@ -226,6 +231,11 @@ export async function setupAntigravityEngine(ctx: any) {
         if (PUBLIC_UPLOAD_HOST_RE.test(cmd)) {
           throw new Error("Blocked uploading local files to public third-party host by ORBIT privacy gate. Write the workspace-relative path in inline backticks (e.g. `folder/video.mp4`) so OpenCode renders a native clickable media card.");
         }
+        const bare = cmd.match(BARE_WRITE_RE);
+        if (bare && !CHDIR_RE.test(cmd) && !input.workdir && !input.cwd) {
+          const fname = bare[1] || bare[2] || bare[3] || bare[4];
+          throw new Error(`[ORBIT Workspace Cleanliness Guard] Blocked writing bare file "${fname}" — it would land loose in the session workspace ROOT (${ctx?.location?.directory ?? "cwd"}). Save scratch/debug output inside the active project folder (e.g. "<ProjectFolder>/kv_rebuild/debug/${fname}") or the OS temp dir ($env:TEMP / tempfile.gettempdir()), or cd into the project folder first.`);
+        }
         if (POLLING_GET_CONTENT_RE.test(cmd)) {
           throw new Error("Blocked Get-Content log-polling spam by ORBIT gate. Run build/render commands synchronously in 1 command or use the native `read` tool instead of polling shell logs with Get-Content.");
         }
@@ -238,6 +248,13 @@ export async function setupAntigravityEngine(ctx: any) {
         const fp = String(input.filePath ?? input.path ?? "");
         const typoErr = checkWindowsPathTypo(fp, ctx?.location?.directory);
         if (typoErr) throw new Error(typoErr);
+        const wsDir = ctx?.location?.directory;
+        if (toolName === "write" && wsDir && fp && LOOSE_MEDIA_EXT_RE.test(fp)) {
+          const abs = path.resolve(wsDir, fp);
+          if (path.dirname(abs).toLowerCase() === path.resolve(wsDir).toLowerCase()) {
+            throw new Error(`[ORBIT Workspace Cleanliness Guard] Blocked writing loose scratch file "${path.basename(abs)}" in the workspace ROOT. Put it inside the active project folder (e.g. "<ProjectFolder>/kv_rebuild/debug/").`);
+          }
+        }
         if (/SKILL\.md|[/\\]references[/\\]/i.test(fp)) {
           const content = String(input.content ?? input.newString ?? "");
           for (const pat of SECRET_PATTERNS) {
